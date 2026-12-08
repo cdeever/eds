@@ -100,6 +100,7 @@ IoTaaS behind it. **Not yet proven**: ADR-0033 is `Proposed`.
 | | |
 |---|---|
 | From the base | Mosquitto (8883), the log store (8427), the bridge from `eds/log/<device>` into it, Grafana (3000), and `tenant2backend`, which manages them |
+| Turned off | the base's metrics store, and its alerting with ntfy, which EdS does not use: ntfy would take 443 from the console. `tenant2backend selftest` shows their checks as off. `sudo systemctl enable --now <unit>` turns one back on |
 | Added | `palette`, `lightd`, `nowplayd` and the console, each a unit under its own user; `npagent`, its tools and the recognizer, as on the agent Pi |
 | Network | one leg, a cable or Wi-Fi. No routing: `ip_forward` is 0 and the firewall's forward chain drops everything |
 | Firewall | nftables, loaded before any interface comes up. In: SSH, 8883, 443 and 80, 3000, 8427, Bonjour and the pairing port. `palette` and `lightd`'s own ports are not opened |

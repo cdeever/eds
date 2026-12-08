@@ -74,6 +74,19 @@
       - eds-console.service
       - npagent.service
 
+    # The base's services EdS does not use, turned off (disabled, so the
+    # base's tool leaves them alone): its metrics store, and alerting with
+    # ntfy, which would take 443 from the console. An older base has none of
+    # them, and nothing is done. Turn one on with `systemctl enable --now`.
+    pi_eds_backend_base_off:
+      - ntfy.service
+      - alertmanager.service
+      - backend-alerting.service
+      - deevnet-alerting-sync.path
+      - vmstorage.service
+      - vminsert.service
+      - vmselect.service
+
   pre_tasks:
     - name: Assert chroot_root and the inputs directory were given
       ansible.builtin.assert:
@@ -476,6 +489,22 @@
         force: true
       loop: "{{ pi_eds_backend_units }}"
 
+    - name: Find where the base enables the services EdS does not use
+      ansible.builtin.find:
+        paths: "{{ chroot_root }}/etc/systemd/system"
+        recurse: true
+        file_type: link
+        patterns: "{{ pi_eds_backend_base_off }}"
+      register: pi_eds_backend_off_links
+
+    - name: Turn off the base's services EdS does not use
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ pi_eds_backend_off_links.files | selectattr('path', 'search', '\\.wants/') | list }}"
+      loop_control:
+        label: "{{ item.path | replace(chroot_root, '') }}"
+
     # ------------------------------------------------------------
     # What the card is, and how to finish it
     # ------------------------------------------------------------
@@ -600,6 +629,15 @@
     - name: Check the firewall admits the broker and the console
       ansible.builtin.shell:
         cmd: "grep -E 'tcp dport \\{[^}]*\\}' {{ chroot_root }}/etc/nftables.conf | grep -w 8883 | grep -w -c 443"
+      changed_when: false
+
+    # ntfy on 443 would race the console for the port at every boot.
+    - name: Check none of the services EdS does not use is enabled
+      ansible.builtin.shell:
+        cmd: >-
+          ! find {{ chroot_root }}/etc/systemd/system -path '*.wants/*'
+          \( {% for u in pi_eds_backend_base_off %}-name '{{ u }}'{{ ' -o ' if not loop.last }}{% endfor %} \)
+          | grep .
       changed_when: false
 
     - name: Check palette can be imported
