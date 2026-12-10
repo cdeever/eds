@@ -1,0 +1,169 @@
+---
+title: "CHG-0050: The Backend Pi Gets a tenant2backend Card"
+weight: 50
+---
+
+# CHG-0050: The Backend Pi Gets a tenant2backend Card
+
+| | |
+|---|---|
+| **Date** | 2026-12-08 |
+| **Change type** | Upgrade |
+| **Status** | {{< status-badge "planned" "Planned" >}} |
+| **Systems** | The home backend Pi, `dv01rpi001p01` (a Pi 4B, 8 GB, on its cable at `192.168.2.40`), with a new card under the same name; `turntable-power-01`, `cover-screen-01`, `lp-stand-01`, `respeaker-01`; the tenant's Terraform (one `deevnet_certificate`) |
+| **How** | `make -C deploy/backend fetch card pair spotify turntable drivers devices status`, Terraform, and each firmware's `provision_tenant.py` |
+| **Risk** | Medium. The devices move to the new card's broker accounts, one by one. Most likely to go wrong: a device left on the old card's accounts, dark until it is provisioned again |
+| **Decisions** | [ADR-0033](/docs/architecture/decisions/0033-the-whole-back-end-on-one-pi/); Deevnet ADR-0045 (the tool renamed `tenant2backend`) |
+| **Related** | [CHG-0042](/docs/changes/2026/0042-the-home-pi-becomes-a-deevnet-pi/), the last new card in this Pi, whose steps this follows; Deevnet CHG-0078, which this proves |
+
+---
+
+## Summary
+
+The backend Pi runs a card built on the take-home image of 2026-10-25, whose
+tool is `deevnet-kit`. Deevnet IoTaaS renamed it `tenant2backend` and added a
+metrics store, alerting and ntfy to the image. Its Pi image is published only
+once it has run here, so this card is also the proof Deevnet CHG-0078 is
+waiting on.
+
+The new card is built from `main` after
+[#123](https://github.com/cdeever/eds/pull/123): EdS takes the tool by either
+name, and turns off the base's metrics, alerting and ntfy, which it does not
+use. ntfy would take 443 from the console. The Pi, its name, its address and
+its cable stay the same; only the card changes, and the old one is kept.
+
+## Goal
+
+- `sudo tenant2backend selftest` on the Pi passes every check, with the
+  ntfy, Alertmanager and metrics checks shown `off`.
+- `deevnet-kit status` still works, and says the tool is now `tenant2backend`.
+- `https://console.eds.deevnet.net/` is the console, on 443, with no warning
+  where the Deevnet Root is trusted.
+- `sudo tenant2backend status` names `mqtt.eds.deevnet.net`, and the
+  certificate's issuer is the Tenant Service CA.
+- `make status` says ok for every check.
+- Each device's presence is green on the console, from this card's broker.
+- A record on the turntable lights the stand.
+
+## Scope
+
+**In scope:** the new card, its certificate, its iTunes pairing and Spotify
+authorization, and the four devices' `creds` partitions.
+
+**Out of scope:** the home network's DNS (the names already answer
+`192.168.2.40`); the relay Pi and the tenant's workload; publishing the
+take-home Pi image, which is Deevnet's step once this card passes.
+
+## Risk and impact
+
+| Risk | Where | Guard |
+|---|---|---|
+| A device left on the old card's broker accounts | Each device | The beacon first; each device's presence checked before the next; the old card's `devices.json` and CA kept to put one back |
+| ntfy and the console both on 443 | The Pi | The image turns ntfy off, and the build fails if it is left on; `tenant2backend` v0.32.0 does not start a service turned off |
+| The base's self-test fails on the services turned off | The Pi | v0.32.0 shows their checks as `off` |
+| No kept iTunes pairing for this name | iTunes | `make pair`, then the pairing is kept as `secrets/itunes-dv01rpi001p01.sops.json` |
+| The image's copy to the Mac stalls the home site's core router | Network | Fetched with `rsync --partial --bwlimit=10m` |
+
+## Procedure
+
+### Step 1: Fetch the image
+
+Built 2026-12-08 on the Builder from #123 at `46030e1`, on the take-home base
+with `tenant2backend` v0.32.0: `/srv/eds-backend-build/out/eds-pi-backend.img.xz`,
+sha256 `227e8053efd7032109b1f70ee4fdc4b38dc19be819b53fbdf74146ac19bbcda6`.
+Rebuild from `main` once #123 is merged, if it has moved.
+
+**Run:**
+
+```bash
+rsync --partial --bwlimit=10m cdeever@builder:/srv/eds-backend-build/out/eds-pi-backend.img.xz* deploy/backend/
+cd deploy/backend && shasum -a 256 -c eds-pi-backend.img.xz.sha256
+```
+
+### Step 2: The card
+
+Flash `eds-pi-backend.img.xz` onto a new card with Raspberry Pi Imager, as a
+custom image, with no customization.
+
+**Run:** `make -C deploy/backend card PI_HOSTNAME=dv01rpi001p01`
+
+**Verify:** it writes `backend.txt`, not `deevnet-kit.txt`, and says no iTunes
+pairing is kept for this name.
+
+### Step 3: Swap and first boot
+
+Power off the Pi, keep the old card, put in the new one, and power on. Allow a
+few minutes for both boots.
+
+**Verify:** `ssh eds@dv01rpi001p01.local sudo tenant2backend status`
+answers, with ntfy, Alertmanager and the metrics store `off (disabled)`, and
+`sudo ss -ltnp 'sport = :443'` shows the console.
+
+### Step 4: The certificate
+
+The card's key is new, so its certificate is too.
+
+**Run**, on the Pi: `sudo tenant2backend cert request`. Copy the request over
+`infra/deevnet-tenant-eds/backend-pi.csr` (public), then `make plan apply`
+there: `deevnet_certificate.backend` is replaced. Take the chain from
+`terraform output -json backend_certificate`, and copy it and the Deevnet
+Root to the Pi:
+
+```bash
+sudo tenant2backend cert install fullchain.pem deevnet-root-ca.pem
+sudo systemctl restart eds-backend-setup
+```
+
+**Verify:** `sudo tenant2backend status` names the Deevnet names; ntfy is
+still `off`; `/etc/eds/lightd.env` has `MQTT_HOST=mqtt.eds.deevnet.net`.
+
+### Step 5: Drivers and checks
+
+**Run:** `make pair` (keep the pairing it writes to `secrets/`), `make spotify`,
+`make turntable DEVICE=plughw:CODEC`, `make drivers DRIVERS=itunes,spotify,turntable`,
+`make status`, and on the Pi `sudo tenant2backend selftest`.
+
+**Verify:** every check ok; the self-test's ntfy, Alertmanager and metrics
+checks say `off`.
+
+### Step 6: The devices
+
+Copy `deploy/backend/devices.json` and `deevnet-kit-ca.pem` aside: they are
+the old card's. Then `make devices`, and on each device, the beacon first, in
+its firmware directory, as in CHG-0042:
+
+```bash
+python3 tools/provision_tenant.py -p <port> \
+    --outputs-json ../../deploy/backend/devices.json \
+    --ca ../../deploy/backend/deevnet-kit-ca.pem \
+    --site home --also mobile=terraform
+```
+
+**Verify:** after each write, the device's presence is green on the console.
+Only after the beacon is, the others.
+
+## Verification
+
+Every point under Goal.
+
+## Undo
+
+Before step 6: power off, put the old card back. Nothing else has changed but
+a certificate issued, which is left to expire.
+
+After a device is moved: the old card back in, and that device provisioned
+from the copies kept in step 6.
+
+## Outcome
+
+| When (UTC) | Step | What happened |
+|---|---|---|
+| 2026-12-08 14:25 | 1 | Image built on the Builder (`ok=64 failed=0`); the 7 unused services turned off, and the check that none is still on passed |
+
+## Follow-ups
+
+- [ ] **ntfy on another port, if EdS ever wants phone alerts.** `tenant2backend`
+      serves ntfy on 443 alone, so turning it on here brings back the clash
+      with the console. The fix is Deevnet's: let a card give ntfy another
+      port. Until then the console owns 443.
+- [ ] Deevnet CHG-0078: publish the take-home Pi image once this card passes.
