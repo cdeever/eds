@@ -49,6 +49,13 @@ install -o root -g root -m 0644 settings/*.env /etc/eds/settings/
 install -o root -g root -m 0644 accounts.conf /etc/eds/accounts.conf
 install -o root -g root -m 0644 ./*.service /etc/systemd/system/
 install -o root -g root -m 0644 npagent-backend.conf /etc/systemd/system/npagent.service.d/eds-backend.conf
+# The console's group and certificate paths are written with the base's new
+# names (Deevnet ADR-0045). A card from before the rename gets the old ones,
+# as the image gives them: without, the console cannot start (CHG-0051).
+if [[ ! -x /usr/local/bin/tenant2backend ]]; then
+    sed -i 's#/etc/backend/#/etc/deevnet-kit/#' /etc/eds/settings/console-pi.env
+    sed -i 's/^SupplementaryGroups=backend$/SupplementaryGroups=deevnet-kit/' /etc/systemd/system/eds-console.service
+fi
 # Both come from PyPI, which the Pi reaches by itself.
 /usr/local/sbin/eds-backend-palette-install "$PWD/palette"
 /usr/local/sbin/eds-agent-turntable-install "$PWD"
