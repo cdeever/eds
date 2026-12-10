@@ -23,9 +23,43 @@ type Match struct {
 }
 
 // same compares what tells one track from the next. The album is left out:
-// the recognizer does not name it the same way twice.
+// the recognizer does not name it the same way twice. Nor does it always name
+// the title the same way: "Xanadu" and "Xanadu (feat. Electric Light
+// Orchestra)" came back for one play of one song, three times in a minute
+// (#128). What is in brackets, or after " - ", is not part of a title
+// (ADR-0038).
 func (m Match) same(other Match) bool {
-	return plain(m.Artist) == plain(other.Artist) && plain(m.Title) == plain(other.Title)
+	return plain(m.Artist) == plain(other.Artist) && bare(m.Title) == bare(other.Title)
+}
+
+// bare is a title without its notes: "(Remastered 2022)", "[feat. ...]",
+// "- 2011 Remaster". A title that is nothing but a note is kept whole.
+func bare(title string) string {
+	t := title
+	if i := strings.Index(t, " - "); i > 0 {
+		t = t[:i]
+	}
+	var out strings.Builder
+	depth := 0
+	for _, r := range t {
+		switch r {
+		case '(', '[':
+			depth++
+			continue
+		case ')', ']':
+			if depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if depth == 0 {
+			out.WriteRune(r)
+		}
+	}
+	if b := plain(out.String()); b != "" {
+		return b
+	}
+	return plain(title)
 }
 
 // ErrNoMatch is a recognizer that answered, and did not know.
