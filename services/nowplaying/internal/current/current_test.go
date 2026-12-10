@@ -1143,17 +1143,27 @@ func TestASourceWithoutControlsSaysSoInCurrent(t *testing.T) {
 type fakeAlbums struct {
 	tracks    map[string][]string // album: its tracks
 	originals map[string]string   // title: its original album
-	hasAsked  []string
+	// by is who a track is by, for a record with tracks by several: title:
+	// artist. A track not in it is by the record's artist.
+	by       map[string]string
+	hasAsked []string
 }
 
-func (f *fakeAlbums) Has(_ context.Context, _, album, title string) (bool, error) {
+func (f *fakeAlbums) On(_ context.Context, recordArtist, album, artist, title string) (bool, error) {
 	f.hasAsked = append(f.hasAsked, album+": "+title)
 	tracks, ok := f.tracks[album]
 	if !ok {
 		return false, resolve.ErrNotFound
 	}
 	for _, t := range tracks {
-		if t == title {
+		if t != title {
+			continue
+		}
+		by := f.by[t]
+		if by == "" {
+			by = recordArtist
+		}
+		if by == artist {
 			return true, nil
 		}
 	}
@@ -1243,7 +1253,7 @@ func TestNamingTheRecordLeavesTheCoverItsOwnTime(t *testing.T) {
 // slowAlbums takes all the time it is given, and names nothing.
 type slowAlbums struct{}
 
-func (slowAlbums) Has(ctx context.Context, _, _, _ string) (bool, error) {
+func (slowAlbums) On(ctx context.Context, _, _, _, _ string) (bool, error) {
 	<-ctx.Done()
 	return false, ctx.Err()
 }
@@ -1384,5 +1394,100 @@ func TestTheRecordPlayingIsReportedAsWhatNamedIt(t *testing.T) {
 	albumOf(t, p, onTurntable("Money", "Discovery (Box Set)"))
 	if len(*got) != 2 || (*got)[0].NamedBy != "original" || (*got)[1].NamedBy != "record" || (*got)[1].CoverFrom != "none" {
 		t.Errorf("%+v", *got)
+	}
+}
+
+// --- a record with tracks by several artists (#127) ----------------------------
+
+// albumResolver has covers by album, under the artist they are filed under,
+// and counts what it is asked.
+type albumResolver struct {
+	covers map[string][]byte // "artist\x00album", as contract.Track.AlbumKey has it
+	asked  []string
+}
+
+func (a *albumResolver) Resolve(_ context.Context, t contract.Track) (resolve.Result, error) {
+	a.asked = append(a.asked, t.Artist+": "+t.Album)
+	if image, ok := a.covers[t.AlbumKey()]; ok {
+		return resolve.Result{Cover: &resolve.Cover{Image: image, From: "itunes"}}, nil
+	}
+	return resolve.Result{}, resolve.ErrNotFound
+}
+
+const xanadu = "Xanadu (From the Original Motion Picture Soundtrack)"
+
+func xanaduSoundtrack() *fakeAlbums {
+	return &fakeAlbums{
+		tracks: map[string][]string{
+			xanadu: {"Magic", "Suddenly", "I'm Alive", "The Fall", "Don't Walk Away", "All Over the World", "Xanadu"},
+		},
+		originals: map[string]string{
+			// The answer of 2026-12-10, before #125: a compilation, with no
+			// cover anywhere.
+			"All Over the World": "Zoom Platinum Artists - Volume 88",
+			"Magic":              "Main Course",
+		},
+		by: map[string]string{"Magic": "Olivia Newton-John", "Suddenly": "Olivia Newton-John", "Xanadu": "Olivia Newton-John"},
+	}
+}
+
+func heard(artist, title, album string) *contract.State {
+	st := from("turntable", title, album)
+	st.Track.Artist = artist
+	return st
+}
+
+// Side two, as it should have gone: ELO's tracks and then Olivia Newton-John's
+// title song, all on the soundtrack, all under its sleeve, which is looked up
+// once. Then Pilot's "Magic", put on after it, is not on the soundtrack.
+func TestASoundtracksSleeveIsKeptAcrossItsArtists(t *testing.T) {
+	res := &albumResolver{covers: map[string][]byte{"electric light orchestra\x00" + strings.ToLower(xanadu): pngA}}
+	p := owned(&fakeBus{}, res, &fakeCollection{err: resolve.ErrNotFound}, "turntable")
+	p.Albums = xanaduSoundtrack()
+
+	for _, s := range []struct{ artist, title, heardAs string }{
+		{"Electric Light Orchestra", "Don't Walk Away", xanadu},
+		{"Electric Light Orchestra", "All Over the World", xanadu},
+		{"Olivia Newton-John", "Xanadu", ""},
+	} {
+		out, _, err := p.Publish(context.Background(), heard(s.artist, s.title, s.heardAs), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Track.Album != xanadu || out.Art == nil || out.Art.SHA256 != NewImage(pngA).SHA256 {
+			t.Errorf("%q: album %q, art %+v; want the soundtrack and its sleeve", s.title, out.Track.Album, out.Art)
+		}
+	}
+	if len(res.asked) != 1 {
+		t.Errorf("the catalogs were asked %v; want once, for the first track", res.asked)
+	}
+
+	out, _, err := p.Publish(context.Background(), heard("Pilot", "Magic", ""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Track.Album == xanadu {
+		t.Error("Pilot's Magic was taken for the soundtrack's")
+	}
+}
+
+// The original named has no cover anywhere, and the album the recognizer
+// heard has one: that one, rather than none.
+func TestAnOriginalWithNoCoverGivesWayToTheAlbumAsHeard(t *testing.T) {
+	res := &albumResolver{covers: map[string][]byte{"electric light orchestra\x00" + strings.ToLower(xanadu): pngA}}
+	var lookups []Lookup
+	p := owned(&fakeBus{}, res, &fakeCollection{err: resolve.ErrNotFound}, "turntable")
+	p.Albums = xanaduSoundtrack()
+	p.Report = func(l Lookup) { lookups = append(lookups, l) }
+
+	out, _, err := p.Publish(context.Background(), heard("Electric Light Orchestra", "All Over the World", xanadu), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Track.Album != xanadu || out.Art == nil {
+		t.Fatalf("album %q, art %+v; want the soundtrack and its sleeve", out.Track.Album, out.Art)
+	}
+	if len(lookups) != 1 || lookups[0].NamedBy != "source" || lookups[0].CoverFrom != "itunes" {
+		t.Errorf("reported %+v; want named by source, cover from itunes", lookups)
 	}
 }

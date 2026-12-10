@@ -361,3 +361,42 @@ func TestLevel(t *testing.T) {
 		t.Fatalf("the test tone is %.1f dBFS, below the silence line", got)
 	}
 }
+
+// The evening of 2026-12-10: one play of "Xanadu", named two ways by the
+// recognizer, with quiet passages between that are taken for gaps. It is one
+// track, reported once (#128).
+func TestOneTrackSpelledTwoWays(t *testing.T) {
+	feat := Match{Artist: "Olivia Newton-John", Title: "Xanadu (feat. Electric Light Orchestra)"}
+	plainTitle := Match{Artist: "Olivia Newton-John", Title: "Xanadu"}
+	d := newDeck(t)
+	d.hears(feat)
+	d.music(ClipSeconds * second)
+	d.want(true, feat.Title, "")
+	for _, m := range []Match{plainTitle, feat, plainTitle} {
+		d.hears(m)
+		d.quiet(2 * second)
+		d.music(ClipSeconds * second)
+		d.want(true, feat.Title, "")
+	}
+}
+
+func TestSame(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"Xanadu", "Xanadu (feat. Electric Light Orchestra)", true},
+		{"Magic (Remastered 2022)", "Magic", true},
+		{"Time - 2011 Remaster", "Time", true},
+		{"Suddenly [feat. Cliff Richard]", "Suddenly (Remastered 2022) [feat. Cliff Richard]", true},
+		{"Pigs on the Wing 1", "Pigs on the Wing 2", false},
+		{"Time", "Money", false},
+		{"(Untitled)", "(Untitled)", true},
+		{"(Untitled)", "(Nothing)", false},
+	} {
+		a, b := Match{Artist: "X", Title: c.a}, Match{Artist: "X", Title: c.b}
+		if got := a.same(b); got != c.want {
+			t.Errorf("same(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

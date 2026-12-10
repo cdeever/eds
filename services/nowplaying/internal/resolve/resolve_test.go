@@ -505,3 +505,49 @@ func TestNamed(t *testing.T) {
 		t.Error("an unknown catalog was accepted")
 	}
 }
+
+// The evening of 2026-12-10: iTunes had the cover, and its image server timed
+// out once. That is not "nobody has it", and is not believed for six hours
+// (#126): the next lookup after FailTTL asks again, and finds it.
+func TestACoverThatCouldNotBeFetchedIsAskedForAgainSoon(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write(png)
+	}))
+	t.Cleanup(srv.Close)
+	cat := &fake{name: "itunes", hit: &Hit{Artist: "Miles Davis", Album: "Kind of Blue", ImageURL: srv.URL}}
+	r := resolver(cat)
+	now := time.Date(2026, 12, 10, 4, 34, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+
+	if _, err := r.Resolve(context.Background(), kindOfBlue); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want not found", err)
+	}
+	// Within FailTTL, the miss stands: a catalog that is down is not asked at
+	// every pause.
+	status = http.StatusOK
+	now = now.Add(r.FailTTL / 2)
+	if _, err := r.Resolve(context.Background(), kindOfBlue); !errors.Is(err, ErrNotFound) || cat.calls() != 1 {
+		t.Fatalf("within FailTTL: %v after %d lookups, want the miss and 1", err, cat.calls())
+	}
+	now = now.Add(r.FailTTL)
+	got, err := r.Resolve(context.Background(), kindOfBlue)
+	if err != nil || got.Cover == nil || cat.calls() != 2 {
+		t.Errorf("after FailTTL: %+v, %v after %d lookups; want the cover, from a second", got.Cover, err, cat.calls())
+	}
+}
+
+// A catalog that could not be asked at all is a failure the same way.
+func TestACatalogThatWasDownIsAskedAgainSoon(t *testing.T) {
+	cat := &fake{name: "cat", err: errors.New("connection refused")}
+	r := resolver(cat)
+	now := time.Date(2026, 12, 10, 4, 34, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	_, _ = r.Resolve(context.Background(), kindOfBlue)
+	now = now.Add(r.FailTTL + time.Second)
+	_, _ = r.Resolve(context.Background(), kindOfBlue)
+	if cat.calls() != 2 {
+		t.Errorf("%d lookups, want 2: a failure is not remembered as a miss for %v", cat.calls(), r.MissTTL)
+	}
+}

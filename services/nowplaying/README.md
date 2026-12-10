@@ -183,15 +183,20 @@ mono at 16 kHz.
 - **The first answer after silence or a gap is believed. No other single
   answer is.** Those clips are all one track; one sent by the clock may
   straddle two, and a new track is then taken when two clips running agree
-  on it. Four running that nothing is known about let the track go.
+  on it. Four running that nothing is known about let the track go. Two
+  titles that differ only in brackets or after " - " are one track:
+  "Xanadu" and "Xanadu (feat. Electric Light Orchestra)" are not a change.
 - **It reports the album as the recognizer named it**, an empty one
   included. Which record a track is on is nowplayd's to say, by what is on it
   ([ADR-0038](../../docs/content/docs/architecture/decisions/0038-the-turntable-names-the-original-album-by-what-is-on-it.md)):
   the owner's collection first; then the record already playing, if its
-  track list has the track, which keeps a side's sleeve across a flip and a
-  track the recognizer files under a box set; and otherwise the original
-  studio album the track is on. Deezer finds the albums a track is on and
-  lists their tracks; MusicBrainz says which is the studio original. No rule
+  track list has the track, by whichever artist (a soundtrack has several),
+  which keeps a side's sleeve across a flip and a track the recognizer files
+  under a box set, and keeps it without asking a catalog again; and otherwise
+  the original album the track is on: a studio album, or a soundtrack.
+  Deezer finds the albums a track is on and lists their tracks; MusicBrainz
+  says which is the original. An original no catalog has a cover for gives
+  way to the album the recognizer heard, when that has one. No rule
   depends on how long the deck was quiet: another record by the same band
   is another record, however soon it is put on.
 - **It names no cover and takes no commands.**
@@ -478,7 +483,9 @@ whichever driver reported it.
   confident wrong cover lights the room for a record that is not playing.
 - **One lookup per album**, remembered, misses included. That is what keeps it
   far inside the catalogs' limits; the tightest is about twenty calls a
-  minute.
+  minute. A miss is believed for six hours when every catalog answered, and
+  for a minute when one could not be asked or its cover could not be fetched:
+  that is a failure, not an answer.
 - When nobody has the cover, the track is published **without one** rather
   than withheld.
 - The cover is published **before** the state that names it, and never twice

@@ -43,7 +43,7 @@ type Originals struct {
 	Candidates int
 
 	mu        sync.Mutex
-	tracklist map[string][]string // album key: its tracks, as Deezer lists them
+	tracklist map[string][]listed // album key: its tracks, as Deezer lists them
 	listed    map[string]bool     // album key: asked, and nothing found
 	kinds     map[string]kind     // album title: what kind of release it is
 	originals map[string]string   // track key: its original album, or "" for none
@@ -65,16 +65,36 @@ type kind struct {
 // Has reports whether an album's track list has this track. ErrNotFound means
 // the album's tracks could not be found.
 func (o *Originals) Has(ctx context.Context, artist, album, title string) (bool, error) {
-	tracks, err := o.tracks(ctx, artist, album)
+	return o.On(ctx, artist, album, artist, title)
+}
+
+// On reports whether a record by recordArtist has a track by artist. The
+// record is found by its own artist, whose name it is filed under; the track
+// is checked by its title and, when its artist is not the record's, by its
+// artist too. A soundtrack has tracks by several, and the record already
+// playing keeps its sleeve across them (ADR-0038). But "Magic" on the
+// Xanadu soundtrack is not Pilot's "Magic" on another record put on after
+// it. ErrNotFound means the album's tracks could not be found.
+func (o *Originals) On(ctx context.Context, recordArtist, album, artist, title string) (bool, error) {
+	tracks, err := o.tracks(ctx, recordArtist, album, title)
 	if err != nil {
 		return false, err
 	}
+	sameArtist := similar(recordArtist, artist)
 	for _, t := range tracks {
-		if SameTrack(t, title) {
+		if !SameTrack(t.title, title) {
+			continue
+		}
+		if sameArtist || t.artist == "" || similar(t.artist, artist) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// listed is a track as an album's track list has it.
+type listed struct {
+	title, artist string
 }
 
 // Original names the original album a track is on. hint is the album the
@@ -156,6 +176,12 @@ func (o *Originals) Original(ctx context.Context, artist, title, hint string) (s
 			k, err := o.kind(ctx, artist, h)
 			switch {
 			case err == nil && k.original:
+				// Named as the recognizer named it, not as MusicBrainz does:
+				// its track list and its cover are found by that name, and the
+				// next track is checked against the record under it. "Xanadu:
+				// From the Original Motion Picture Soundtrack" finds nothing
+				// at Deezer, which files the record as "Xanadu".
+				k.title = h
 				originals = append(originals, k)
 			case err != nil && ctx.Err() != nil:
 				return "", ctx.Err()
@@ -286,10 +312,19 @@ func (o *Originals) search(ctx context.Context, artist, asked, title string) ([]
 }
 
 // kind asks MusicBrainz what an album is.
+//
+// A release group is the album when its title is the album's, either without
+// what is in brackets or with it, letter for letter: "Animals" is not
+// "Animals Test Acetate", and "Xanadu (From the Original Motion Picture
+// Soundtrack)" is "Xanadu: From the Original Motion Picture Soundtrack" and
+// not one of the singles called "Xanadu". The answer is held under the whole
+// name, so that the album and the single called after it are two questions.
 func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error) {
 	name := lettersOnly(album, true)
+	whole := lettersOnly(album, false)
+	key := simplify(artist) + "\x00" + whole
 	o.mu.Lock()
-	k, cached := o.kinds[simplify(artist)+"\x00"+name]
+	k, cached := o.kinds[key]
 	o.mu.Unlock()
 	if cached {
 		return k, nil
@@ -335,11 +370,12 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 		}
 		// The album itself, not one whose name contains it: "Animals" is not
 		// "Animals Test Acetate".
-		if lettersOnly(g.Title, true) != name || !similar(artist, strings.Join(names, " ")) {
+		itself := lettersOnly(g.Title, true) == name || lettersOnly(g.Title, false) == whole
+		if !itself || !similar(artist, strings.Join(names, " ")) {
 			continue
 		}
 		k.known = true
-		if g.Primary == "Album" && len(g.Secondary) == 0 {
+		if g.Primary == "Album" && originalTypes(g.Secondary) {
 			if !k.original || (g.First != "" && (k.released == "" || g.First < k.released)) {
 				k.released = g.First
 			}
@@ -350,13 +386,28 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 	if o.kinds == nil {
 		o.kinds = make(map[string]kind)
 	}
-	o.kinds[simplify(artist)+"\x00"+name] = k
+	o.kinds[key] = k
 	o.mu.Unlock()
 	return k, nil
 }
 
-// tracks is an album's track list, from Deezer, held once fetched.
-func (o *Originals) tracks(ctx context.Context, artist, album string) ([]string, error) {
+// originalTypes reports whether an album with these MusicBrainz secondary
+// types can be an original. None is a studio album. A soundtrack is an
+// original too: ADR-0038 rules out compilations, box sets, live albums,
+// remixes, demos, singles and anniversary editions, and for a song written
+// for a film the soundtrack is the record it first came out on. A soundtrack
+// that is also a compilation, of songs released before, is not.
+func originalTypes(secondary []string) bool {
+	return len(secondary) == 0 || (len(secondary) == 1 && secondary[0] == "Soundtrack")
+}
+
+// tracks is an album's track list, from Deezer, held once fetched. The album
+// is searched for by its artist; when that finds nothing, by the track that
+// was asked about, whose album is the one wanted: Deezer files the Xanadu
+// soundtrack under Various Artists, where no search by ELO or by Olivia
+// Newton-John finds it, but its track search names it beside each of their
+// tracks.
+func (o *Originals) tracks(ctx context.Context, artist, album, title string) ([]listed, error) {
 	key := simplify(artist) + "\x00" + simplify(album)
 	o.mu.Lock()
 	tracks, cached := o.tracklist[key]
@@ -393,31 +444,67 @@ func (o *Originals) tracks(ctx context.Context, artist, album string) ([]string,
 			}
 		}
 	}
+	if id == 0 && strings.TrimSpace(title) != "" {
+		var err error
+		if id, err = o.albumOfTrack(ctx, artist, album, title); err != nil {
+			return nil, o.miss(key, err)
+		}
+	}
 	if id == 0 {
 		return nil, o.miss(key, ErrNotFound)
 	}
 
 	var listing struct {
 		Data []struct {
-			Title string `json:"title"`
+			Title  string `json:"title"`
+			Artist struct {
+				Name string `json:"name"`
+			} `json:"artist"`
 		} `json:"data"`
 	}
 	if err := getJSON(ctx, o.HTTP, o.UserAgent, fmt.Sprintf("%s/album/%d/tracks?limit=100", o.Deezer, id), &listing); err != nil {
 		return nil, o.miss(key, err)
 	}
 	for _, t := range listing.Data {
-		tracks = append(tracks, t.Title)
+		tracks = append(tracks, listed{title: t.Title, artist: t.Artist.Name})
 	}
 	if len(tracks) == 0 {
 		return nil, o.miss(key, ErrNotFound)
 	}
 	o.mu.Lock()
 	if o.tracklist == nil {
-		o.tracklist = make(map[string][]string)
+		o.tracklist = make(map[string][]listed)
 	}
 	o.tracklist[key] = tracks
 	o.mu.Unlock()
 	return tracks, nil
+}
+
+// albumOfTrack finds an album by one of its tracks: the artist's track, as
+// Deezer's track search lists it, on an album of that name. 0 is none.
+func (o *Originals) albumOfTrack(ctx context.Context, artist, album, title string) (int64, error) {
+	var found struct {
+		Data []struct {
+			Title  string `json:"title"`
+			Artist struct {
+				Name string `json:"name"`
+			} `json:"artist"`
+			Album struct {
+				ID    int64  `json:"id"`
+				Title string `json:"title"`
+			} `json:"album"`
+		} `json:"data"`
+	}
+	term := quoted(artist) + " " + quoted(title)
+	if err := getJSON(ctx, o.HTTP, o.UserAgent, o.Deezer+"/search/track?limit=25&q="+url.QueryEscape(term), &found); err != nil {
+		return 0, err
+	}
+	for _, t := range found.Data {
+		if t.Album.ID != 0 && simplify(artist) == simplify(t.Artist.Name) && SameTrack(t.Title, title) && similar(t.Album.Title, album) {
+			return t.Album.ID, nil
+		}
+	}
+	return 0, nil
 }
 
 // miss remembers that an album's tracks are not to be had, when that is the
