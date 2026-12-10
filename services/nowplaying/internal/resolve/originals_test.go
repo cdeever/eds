@@ -41,6 +41,8 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	pf := artist{"Pink Floyd"}
 	journey := artist{"Journey"}
+	elo := artist{"Electric Light Orchestra"}
+	onj := artist{"Olivia Newton-John"}
 	switch {
 	case r.URL.Path == "/search/track":
 		var data []track
@@ -88,6 +90,15 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case "Pink Floyd See Emily Play":
 			data = []track{{"See Emily Play", pf, album{Title: "Relics"}}}
+		case "Electric Light Orchestra All Over the World":
+			// As on 2026-12-10: the soundtrack, filed as "Xanadu" under
+			// Various Artists, and a budget compilation MusicBrainz does not
+			// know, which the backend Pi was given.
+			data = []track{
+				{"All Over The World", elo, album{ID: 248397, Title: "Xanadu"}},
+				{"All Over the World", elo, album{ID: 900088, Title: "Zoom Platinum Artists - Volume 88"}},
+				{"Ma-Ma-Ma Belle", elo, album{Title: "All Over The World: The Very Best Of ELO"}},
+			}
 		}
 		reply(map[string]any{"data": data})
 	case r.URL.Path == "/search/album":
@@ -117,6 +128,17 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(map[string]any{"data": []album{{Title: "Lights"}, {Title: "Feeling That Way"}, {Title: "Anytime"}, {Title: "Wheel in the Sky"}}})
 	case r.URL.Path == "/album/5/tracks":
 		reply(map[string]any{"data": []album{{Title: "Any Way You Want It"}, {Title: "Walks Like a Lady"}}})
+	case r.URL.Path == "/album/248397/tracks":
+		// The Xanadu soundtrack, as Deezer lists it on 2026-12-10.
+		type listed struct {
+			Title  string `json:"title"`
+			Artist artist `json:"artist"`
+		}
+		reply(map[string]any{"data": []listed{
+			{"Magic", onj}, {"Suddenly", onj}, {"Dancin'", artist{"The Tubes"}}, {"Suspended In Time", onj},
+			{"Whenever You're Away From Me", onj}, {"I'm Alive", elo}, {"The Fall", elo},
+			{"Don't Walk Away", elo}, {"All Over The World", elo}, {"Xanadu", onj},
+		}})
 	case r.URL.Path == "/ws/2/release-group/":
 		if broken {
 			http.Error(w, "busy", http.StatusServiceUnavailable)
@@ -147,6 +169,14 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			groups = []group{{"Revelation", "Album", nil, "2008-06-03", []artist{journey}}}
 		case strings.Contains(query, `releasegroup:"Captured"`):
 			groups = []group{{"Captured", "Album", []string{"Live"}, "1981-01-30", []artist{journey}}}
+		case strings.Contains(query, `releasegroup:"Xanadu"`):
+			// As on 2026-12-10: three singles called "Xanadu", and the
+			// soundtrack, an album whose secondary type is Soundtrack.
+			groups = []group{
+				{"Xanadu", "Single", nil, "1980", []artist{elo, onj}},
+				{"Xanadu", "Single", []string{"Soundtrack"}, "1980", []artist{onj, elo}},
+				{"Xanadu: From the Original Motion Picture Soundtrack", "Album", []string{"Soundtrack"}, "1980-06-13", []artist{elo, onj}},
+			}
 		case strings.Contains(query, `releasegroup:"Relics"`):
 			groups = []group{{"Relics", "Album", []string{"Compilation"}, "1971-05-14", []artist{pf}}}
 		}
@@ -224,9 +254,10 @@ func TestAnswersAreHeld(t *testing.T) {
 	o.Has(ctx, "Pink Floyd", "Animals", "Sheep")
 	o.Has(ctx, "Pink Floyd", "Wish You Were Here", "Have a Cigar")
 	o.Has(ctx, "Pink Floyd", "Wish You Were Here", "Welcome to the Machine")
-	// One more: the album Deezer does not have, asked once and remembered.
-	if after := len(c.asked); after != before+1 {
-		t.Errorf("asked %d more times, want 1: %v", after-before, c.asked[before:])
+	// Two more: the album Deezer does not have, asked for by its name and
+	// then by the track, once, and remembered.
+	if after := len(c.asked); after != before+2 {
+		t.Errorf("asked %d more times, want 2: %v", after-before, c.asked[before:])
 	}
 }
 
@@ -294,5 +325,63 @@ func TestTheRecognizersAlbumWithoutTheTrackIsNotWeighed(t *testing.T) {
 	o, _ := originals(t)
 	if got, err := o.Original(context.Background(), "Journey", "Wheel In the Sky", "Departure"); err != nil || got != "Revelation" {
 		t.Errorf("got %q, %v; want Revelation, the catalog's only original", got, err)
+	}
+}
+
+// The evening of 2026-12-10: side two of the Xanadu soundtrack, which is not
+// in the collection. The recognizer heard "All Over the World" on the
+// soundtrack, and a compilation MusicBrainz does not know was named instead
+// (#125). MusicBrainz files the soundtrack as an album of type Soundtrack,
+// which is an original, under a title that is not its short name.
+const xanadu = "Xanadu (From the Original Motion Picture Soundtrack)"
+
+func TestASoundtrackIsAnOriginal(t *testing.T) {
+	o, _ := originals(t)
+	got, err := o.Original(context.Background(), "Electric Light Orchestra", "All Over the World", xanadu)
+	if err != nil || got != xanadu {
+		t.Errorf("got %q, %v; want the soundtrack, as heard", got, err)
+	}
+}
+
+// The singles called "Xanadu" are not the album "Xanadu (From the Original
+// Motion Picture Soundtrack)", and the album's answer is not theirs.
+func TestAnAlbumIsNotTheSingleCalledAfterIt(t *testing.T) {
+	o, _ := originals(t)
+	ctx := context.Background()
+	single, err := o.kind(ctx, "Electric Light Orchestra", "Xanadu")
+	if err != nil || !single.known || single.original {
+		t.Errorf("Xanadu: %+v, %v; want known, and not an original", single, err)
+	}
+	album, err := o.kind(ctx, "Electric Light Orchestra", xanadu)
+	if err != nil || !album.original || album.released != "1980-06-13" {
+		t.Errorf("the soundtrack: %+v, %v; want an original of 1980-06-13", album, err)
+	}
+}
+
+// Deezer files the soundtrack under Various Artists. Found by one of its
+// tracks, its track list then answers for the next, by whoever it is: the
+// title song is Olivia Newton-John's, on ELO's side. Pilot's "Magic" is not
+// on it, though Olivia Newton-John's "Magic" is.
+func TestARecordWithSeveralArtistsHasEachOfTheirTracks(t *testing.T) {
+	o, _ := originals(t)
+	ctx := context.Background()
+	elo := "Electric Light Orchestra"
+	if has, err := o.Has(ctx, elo, xanadu, "All Over the World"); err != nil || !has {
+		t.Fatalf("All Over the World: %v, %v; want on it", has, err)
+	}
+	for _, c := range []struct {
+		artist, title string
+		want          bool
+	}{
+		{"Olivia Newton-John", "Xanadu (feat. Electric Light Orchestra)", true},
+		{"Olivia Newton-John", "Xanadu", true},
+		{elo, "I'm Alive", true},
+		{"Olivia Newton-John", "Magic", true},
+		{"Pilot", "Magic", false},
+		{"Olivia Newton-John", "Physical", false},
+	} {
+		if got, err := o.On(ctx, elo, xanadu, c.artist, c.title); err != nil || got != c.want {
+			t.Errorf("%s, %q: %v, %v; want %v", c.artist, c.title, got, err, c.want)
+		}
 	}
 }

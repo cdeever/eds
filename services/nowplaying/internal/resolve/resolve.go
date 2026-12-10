@@ -74,7 +74,11 @@ type Result struct {
 type entry struct {
 	result  Result
 	missing bool
-	at      time.Time
+	// failed is a miss that was not every catalog's answer: one could not be
+	// asked, or had the cover and it could not be fetched. It is believed
+	// for FailTTL, not MissTTL.
+	failed bool
+	at     time.Time
 }
 
 // Resolver asks catalogs in order and remembers the answers.
@@ -87,6 +91,13 @@ type Resolver struct {
 
 	// MissTTL is how long "nobody has it" is believed before asking again.
 	MissTTL time.Duration
+	// FailTTL is how long a miss is believed when a catalog could not be
+	// asked or its cover could not be fetched. On 2026-12-10 iTunes had
+	// "Xanadu 45" and its image server timed out once; the miss was then
+	// believed for six hours, and the stand stayed dark through the song
+	// (#126). Short, but not nothing: a track's every pause and resume is a
+	// lookup, and a catalog that is down should not be asked at each.
+	FailTTL time.Duration
 	// Keep bounds the cache. Covers are held as bytes, and an evening's
 	// listening is a few dozen albums.
 	Keep int
@@ -109,6 +120,7 @@ func New(catalogs []Catalog, userAgent string, logger *slog.Logger) *Resolver {
 		UserAgent: userAgent,
 		Logger:    logger,
 		MissTTL:   6 * time.Hour,
+		FailTTL:   time.Minute,
 		Keep:      48,
 		now:       time.Now,
 		cache:     make(map[string]*entry),
@@ -151,10 +163,12 @@ func (r *Resolver) Resolve(ctx context.Context, t contract.Track) (Result, error
 		return cached.result, nil
 	}
 
+	failed := false
 	for _, catalog := range r.Catalogs {
 		hit, err := catalog.Lookup(ctx, q)
 		if err != nil {
 			if !errors.Is(err, ErrNotFound) {
+				failed = true
 				r.Logger.Warn("catalog could not be asked", "catalog", catalog.Name(), "error", err)
 			}
 			continue
@@ -170,6 +184,11 @@ func (r *Resolver) Resolve(ctx context.Context, t contract.Track) (Result, error
 
 		image, mime, err := r.fetch(ctx, hit.ImageURL)
 		if err != nil {
+			// An image the catalog named and its server says is gone is an
+			// answer. Anything else is a failure to fetch it.
+			if !errors.Is(err, ErrNotFound) {
+				failed = true
+			}
 			r.Logger.Warn("cover could not be fetched", "catalog", catalog.Name(), "error", err)
 			continue
 		}
@@ -183,7 +202,7 @@ func (r *Resolver) Resolve(ctx context.Context, t contract.Track) (Result, error
 		// Out of time is not "nobody has it". Do not remember it as such.
 		return Result{}, ctx.Err()
 	}
-	r.remember(k, &entry{missing: true, at: r.now()})
+	r.remember(k, &entry{missing: true, failed: failed, at: r.now()})
 	return Result{}, ErrNotFound
 }
 
@@ -194,7 +213,11 @@ func (r *Resolver) cached(k string) (*entry, bool) {
 	if !ok {
 		return nil, false
 	}
-	if e.missing && r.now().Sub(e.at) > r.MissTTL {
+	ttl := r.MissTTL
+	if e.failed {
+		ttl = r.FailTTL
+	}
+	if e.missing && r.now().Sub(e.at) > ttl {
 		return nil, false
 	}
 	return e, true

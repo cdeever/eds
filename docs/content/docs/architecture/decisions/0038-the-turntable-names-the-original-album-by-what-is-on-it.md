@@ -161,6 +161,37 @@ the turntable the same night, pushed to the backend Pi as `4e51363`: *Infinity*
 named in 3.4 seconds (`named_by=original`), and the stand lit from its
 sleeve.
 
+On 2026-12-10, on the backend Pi: side two of the *Xanadu* soundtrack, not in
+the collection, went dark after its first track named (#125, #127). Three
+places where the code was stricter than this record:
+
+- **A soundtrack was not an original.** MusicBrainz files the record as an
+  album of secondary type Soundtrack, and only an album with no secondary
+  type was taken. This record's list of what is not an original has no
+  soundtrack in it, and for a song written for a film the soundtrack is where
+  it first came out. A soundtrack that is also a compilation is still not
+  one. Nor was the record matched by its whole title, "Xanadu: From the
+  Original Motion Picture Soundtrack", but by "Xanadu", the name of three
+  singles. "All Over the World", heard on the soundtrack, was named *Zoom
+  Platinum Artists - Volume 88*, a compilation MusicBrainz does not know and
+  no catalog has a cover for.
+- **The record already playing was kept only for its own artist.** Step 2
+  above has no such condition, and a soundtrack has several: Olivia
+  Newton-John's title song, on ELO's side, lost the sleeve. Another artist's
+  track is now on the record when the record's track list has it by that
+  artist: Pilot's "Magic" is not the soundtrack's. Deezer files the record
+  under Various Artists, so its track list is found through the track when a
+  search by the artist finds nothing.
+- **An album named with no cover anywhere left the stand dark.** The record
+  already playing now keeps the sleeve it was shown with, without asking
+  again; and an original with no cover gives way to the recognizer's album,
+  when that has one.
+
+Tested on the host with the catalogs' answers of that day (the old code names
+the compilation, and no album for the title song), and against the live
+catalogs: "All Over the World" names the soundtrack; the title song, "I'm
+Alive" and Olivia Newton-John's "Magic" are on it; Pilot's "Magic" is not.
+
 On the turntable:
 
 - [ ] *Dark Side* side one, then *Animals*, without waiting: the stand changes
@@ -168,3 +199,5 @@ On the turntable:
 - [ ] A record turned over: the same sleeve on the other side.
 - [x] A record not in the collection lights with its original sleeve:
       Journey's *Infinity*, 2026-10-29.
+- [ ] A record with tracks by several artists keeps its sleeve through a
+      side: *Xanadu*'s second side, ELO's tracks and the title song.

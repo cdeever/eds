@@ -39,12 +39,12 @@ type Collection interface {
 }
 
 // Albums names the record a track is on by what is on it (ADR-0038), for the
-// tracks the collection does not have. Has says whether an album's track list
-// has a track; Original names the original studio album a track is on, hint
-// being the album the source named. Both return resolve.ErrNotFound when
-// there is no answer to be had.
+// tracks the collection does not have. On says whether a record, found under
+// its own artist, has a track by artist; Original names the original album a
+// track is on, hint being the album the source named. Both return
+// resolve.ErrNotFound when there is no answer to be had.
 type Albums interface {
-	Has(ctx context.Context, artist, album, title string) (bool, error)
+	On(ctx context.Context, recordArtist, album, artist, title string) (bool, error)
 	Original(ctx context.Context, artist, title, hint string) (string, error)
 }
 
@@ -142,8 +142,9 @@ type Publisher struct {
 	lastState *contract.State
 	lastArt   string
 	// The record each owned source is playing: its artist and album, as last
-	// named. A track on it keeps it; one that is not moves on (ADR-0038).
-	playingRecord map[string][2]string
+	// named, and the sleeve it was shown with. A track on it keeps it, and its
+	// sleeve; one that is not moves on (ADR-0038).
+	playingRecord map[string]*record
 	// The cover whose small form was last published, or emptied.
 	lastSmall string
 	// The look last published, and the cover it was for.
@@ -153,6 +154,15 @@ type Publisher struct {
 	emptied bool
 	// The track and outcome last reported, so a track is reported once.
 	lastReported string
+}
+
+// record is the record an owned source is playing. artist is the one it was
+// first named under, which is where its track list is found: the next track
+// on a soundtrack can be by somebody else.
+type record struct {
+	artist, album string
+	cover         *Image
+	art           contract.Art // where the cover came from
 }
 
 // Lookup is how one track was completed: who named its album, where its
@@ -212,6 +222,9 @@ func (p *Publisher) Publish(ctx context.Context, winner *contract.State, fromSou
 	var lookup Lookup
 	out, cover := p.complete(ctx, winner, fromSource, &lookup)
 	p.report(lookup, out)
+	if winner != nil {
+		p.keepSleeve(winner.Source, out, cover)
+	}
 	sent := false
 
 	// The look before the cover it belongs to. Whoever lights a room from the
@@ -473,6 +486,18 @@ func (p *Publisher) complete(ctx context.Context, winner *contract.State, fromSo
 		lk.NameMS = time.Since(started).Milliseconds()
 	}
 
+	// The record already playing has the track: its sleeve is the one on the
+	// stand, and nothing is looked up. A catalog asked again, under the next
+	// track's artist, may not find the record at all: the Xanadu soundtrack's
+	// title song, after ELO's side, went dark that way (#127).
+	if lk.NamedBy == "record" && cover == nil {
+		if rec := p.playingRecord[winner.Source]; rec != nil && rec.cover != nil {
+			art := rec.art
+			out.Art = &art
+			return out, rec.cover
+		}
+	}
+
 	if p.Resolver == nil {
 		return out, cover
 	}
@@ -481,6 +506,23 @@ func (p *Publisher) complete(ctx context.Context, winner *contract.State, fromSo
 	defer cancel()
 	started := time.Now()
 	found, err := p.Resolver.Resolve(lookup, track)
+	// The original album named, and no cover for it anywhere: the album the
+	// source heard, if it has one, rather than no cover. On 2026-12-10 the
+	// original named for "All Over the World" was a compilation with no
+	// cover, and the soundtrack the recognizer heard had one (#127).
+	if heard := lk.Heard; (err != nil || found.Cover == nil) && lk.NamedBy == "original" &&
+		strings.TrimSpace(heard) != "" && !strings.EqualFold(strings.TrimSpace(heard), strings.TrimSpace(track.Album)) {
+		asHeard := track
+		asHeard.Album = heard
+		if again, againErr := p.Resolver.Resolve(lookup, asHeard); againErr == nil && again.Cover != nil {
+			p.logger().Info("the original album has no cover; the album as heard has", "artist", track.Artist,
+				"title", track.Title, "original", track.Album, "album", heard)
+			out.Track.Album, track.Album = heard, heard
+			lk.NamedBy = "source"
+			p.playing(winner.Source, track)
+			found, err = again, nil
+		}
+	}
 	lk.CoverMS = time.Since(started).Milliseconds()
 	if err != nil {
 		if !errors.Is(err, resolve.ErrNotFound) {
@@ -514,14 +556,17 @@ func (p *Publisher) complete(ctx context.Context, winner *contract.State, fromSo
 // by says which named it: "record" or "original". err is the last failure
 // to ask, already logged; it is nil when the answer was that nothing is known.
 func (p *Publisher) recordFor(ctx context.Context, source string, track contract.Track) (album, by string, failed error) {
-	if held, ok := p.playingRecord[source]; ok && held[1] != "" && resolve.Simplify(held[0]) == resolve.Simplify(track.Artist) {
-		has, err := p.Albums.Has(ctx, track.Artist, held[1], track.Title)
+	// Whoever the track is by: a soundtrack's next track can be by another
+	// artist, and is still on the record. The record is found under the
+	// artist it was named for.
+	if held := p.playingRecord[source]; held != nil && held.album != "" {
+		has, err := p.Albums.On(ctx, held.artist, held.album, track.Artist, track.Title)
 		switch {
 		case err == nil && has:
-			return held[1], "record", nil
+			return held.album, "record", nil
 		case err != nil && !errors.Is(err, resolve.ErrNotFound):
 			failed = err
-			p.logger().Warn("an album's tracks could not be asked", "artist", track.Artist, "album", held[1], "error", err)
+			p.logger().Warn("an album's tracks could not be asked", "artist", held.artist, "album", held.album, "error", err)
 		}
 	}
 	album, err := p.Albums.Original(ctx, track.Artist, track.Title, track.Album)
@@ -564,15 +609,32 @@ func (p *Publisher) report(lk Lookup, out contract.State) {
 	p.Report(lk)
 }
 
-// playing remembers the record an owned source is playing.
+// playing remembers the record an owned source is playing. The same record
+// again keeps the artist it was first named under, and its sleeve.
 func (p *Publisher) playing(source string, track contract.Track) {
 	if strings.TrimSpace(track.Album) == "" {
 		return
 	}
 	if p.playingRecord == nil {
-		p.playingRecord = make(map[string][2]string)
+		p.playingRecord = make(map[string]*record)
 	}
-	p.playingRecord[source] = [2]string{track.Artist, track.Album}
+	if held := p.playingRecord[source]; held != nil && strings.EqualFold(strings.TrimSpace(held.album), strings.TrimSpace(track.Album)) {
+		return
+	}
+	p.playingRecord[source] = &record{artist: track.Artist, album: track.Album}
+}
+
+// keepSleeve remembers the cover published for the record an owned source is
+// playing, for the tracks after it on the same record.
+func (p *Publisher) keepSleeve(source string, out contract.State, cover *Image) {
+	if !p.Owned[source] || cover == nil || out.Art == nil || out.Track == nil {
+		return
+	}
+	held := p.playingRecord[source]
+	if held == nil || !strings.EqualFold(strings.TrimSpace(held.album), strings.TrimSpace(out.Track.Album)) {
+		return
+	}
+	held.cover, held.art = cover, *out.Art
 }
 
 func (p *Publisher) now() time.Time {
