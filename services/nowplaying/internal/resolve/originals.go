@@ -47,7 +47,9 @@ type Originals struct {
 	listed    map[string]bool           // album key: asked, and nothing found
 	kinds     map[string]kind           // album title: what kind of release it is
 	searched  map[string][]releaseGroup // a MusicBrainz search: its answer
-	originals map[string]string         // track key: its original album, or "" for none
+	// a MusicBrainz release group: its tracks
+	groupTracks map[string][]listed
+	originals   map[string]string // track key: its original album, or "" for none
 	// artist key: its studio albums, or the zero Discography for none
 	// (ADR-0041)
 	discographies map[string]Discography
@@ -161,6 +163,11 @@ func (o *Originals) Original(ctx context.Context, artist, title, hint string) (s
 			continue
 		}
 		switch {
+		case k.original && c == hint:
+			// The recognizer's album, kept under its name, as below: the
+			// record is found and checked by it track after track.
+			k.title = c
+			originals = append(originals, k)
 		case k.original:
 			originals = append(originals, k)
 		case !k.known:
@@ -189,6 +196,21 @@ func (o *Originals) Original(ctx context.Context, artist, title, hint string) (s
 			case err != nil:
 				o.logger().Warn("musicbrainz could not be asked what an album is", "artist", artist, "album", h, "error", err)
 			}
+		}
+	}
+
+	// No catalog named an original. A song written for a film may still be
+	// on one: Deezer finds Olivia Newton-John's "Magic" on her best-ofs and
+	// live albums, and not on the Xanadu soundtrack, where it first came out.
+	if len(originals) == 0 {
+		k, err := o.soundtrackOf(ctx, artist, title)
+		switch {
+		case err == nil:
+			originals = append(originals, k)
+		case ctx.Err() != nil:
+			return "", ctx.Err()
+		case !errors.Is(err, ErrNotFound):
+			o.logger().Warn("musicbrainz could not be asked for a soundtrack", "artist", artist, "title", title, "error", err)
 		}
 	}
 
@@ -339,14 +361,7 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 
 	k = kind{title: album}
 	for _, g := range groups {
-		names := make([]string, 0, len(g.Credit))
-		for _, c := range g.Credit {
-			names = append(names, c.Name)
-		}
-		// The album itself, not one whose name contains it: "Animals" is not
-		// "Animals Test Acetate".
-		itself := lettersOnly(g.Title, true) == name || lettersOnly(g.Title, false) == whole
-		if !itself || !similar(artist, strings.Join(names, " ")) {
+		if !g.is(artist, name, whole) {
 			continue
 		}
 		k.known = true
@@ -368,6 +383,7 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 
 // releaseGroup is one of MusicBrainz's answers to a search for an album.
 type releaseGroup struct {
+	ID        string   `json:"id"`
 	Title     string   `json:"title"`
 	Primary   string   `json:"primary-type"`
 	Secondary []string `json:"secondary-types"`
@@ -375,6 +391,74 @@ type releaseGroup struct {
 	Credit    []struct {
 		Name string `json:"name"`
 	} `json:"artist-credit"`
+}
+
+// soundtrackOf is the soundtrack album a recording first came out on, as
+// MusicBrainz has it: the earliest release whose group is an album, and a
+// soundtrack and nothing else, with the track on it by this artist.
+// ErrNotFound means there is none.
+//
+// MusicBrainz is asked to find here, which ADR-0038 otherwise leaves to
+// Deezer, and asked narrowly: its recordings of "Magic" lead with
+// compilations, and an album filed with no secondary type can be a
+// compilation filed carelessly; filed as a soundtrack, it is one.
+func (o *Originals) soundtrackOf(ctx context.Context, artist, title string) (kind, error) {
+	var found struct {
+		Recordings []struct {
+			Title  string `json:"title"`
+			Credit []struct {
+				Name string `json:"name"`
+			} `json:"artist-credit"`
+			Releases []struct {
+				Date  string `json:"date"`
+				Group struct {
+					Title     string   `json:"title"`
+					Primary   string   `json:"primary-type"`
+					Secondary []string `json:"secondary-types"`
+				} `json:"release-group"`
+			} `json:"releases"`
+		} `json:"recordings"`
+	}
+	term := fmt.Sprintf(`recording:"%s" AND artist:"%s" AND status:official AND primarytype:album AND secondarytype:soundtrack`,
+		quoted(stripEdition(title)), quoted(artist))
+	if err := o.askMB(ctx, o.MusicBrainz+"/ws/2/recording/?fmt=json&limit=25&query="+url.QueryEscape(term), &found); err != nil {
+		return kind{}, err
+	}
+	var best kind
+	for _, r := range found.Recordings {
+		names := make([]string, 0, len(r.Credit))
+		for _, c := range r.Credit {
+			names = append(names, c.Name)
+		}
+		if !SameTrack(r.Title, title) || !similar(artist, strings.Join(names, " ")) {
+			continue
+		}
+		for _, rel := range r.Releases {
+			g := rel.Group
+			if g.Primary != "Album" || len(g.Secondary) != 1 || g.Secondary[0] != "Soundtrack" {
+				continue
+			}
+			if !best.original || (rel.Date != "" && (best.released == "" || rel.Date < best.released)) {
+				best = kind{known: true, original: true, released: rel.Date, title: g.Title}
+			}
+		}
+	}
+	if !best.original {
+		return kind{}, ErrNotFound
+	}
+	return best, nil
+}
+
+// is reports whether a release group is the album by this artist: the album
+// itself, not one whose name contains it ("Animals" is not "Animals Test
+// Acetate"), matched by its name without brackets, or by its whole name.
+func (g releaseGroup) is(artist, name, whole string) bool {
+	names := make([]string, 0, len(g.Credit))
+	for _, c := range g.Credit {
+		names = append(names, c.Name)
+	}
+	itself := lettersOnly(g.Title, true) == name || lettersOnly(g.Title, false) == whole
+	return itself && similar(artist, strings.Join(names, " "))
 }
 
 // releaseGroups are MusicBrainz's answers to a search for an album by its
@@ -396,23 +480,8 @@ func (o *Originals) releaseGroups(ctx context.Context, artist, album string) ([]
 		Groups []releaseGroup `json:"release-groups"`
 	}
 	endpoint := o.MusicBrainz + "/ws/2/release-group/?fmt=json&limit=10&query=" + url.QueryEscape(term)
-	// MusicBrainz answers 503 to a caller it thinks is too quick, and asks
-	// it to slow down. Once more, after a pause, is as patient as a lookup
-	// that someone is waiting on can be.
-	for attempt := 0; ; attempt++ {
-		if err := o.waitMB(ctx); err != nil {
-			return nil, err
-		}
-		err := getJSON(ctx, o.HTTP, o.UserAgent, endpoint, &found)
-		if err == nil {
-			break
-		}
-		if attempt > 0 || !strings.Contains(err.Error(), "503") {
-			return nil, err
-		}
-		o.mu.Lock()
-		o.lastMB = time.Now().Add(time.Second)
-		o.mu.Unlock()
+	if err := o.askMB(ctx, endpoint, &found); err != nil {
+		return nil, err
 	}
 	o.mu.Lock()
 	if o.searched == nil {
@@ -479,11 +548,19 @@ func (o *Originals) tracks(ctx context.Context, artist, album, title string) ([]
 	if id == 0 && strings.TrimSpace(title) != "" {
 		var err error
 		if id, err = o.albumOfTrack(ctx, artist, album, title); err != nil {
-			return nil, o.miss(key, err)
+			return nil, err
 		}
 	}
 	if id == 0 {
-		return nil, o.miss(key, ErrNotFound)
+		// Deezer's search does not surface every album: of the Xanadu
+		// soundtrack's ELO side it finds the record by one track in four.
+		// MusicBrainz, which named it, lists its tracks.
+		tracks, err := o.mbTracks(ctx, artist, album)
+		if err != nil {
+			return nil, o.miss(key, err)
+		}
+		o.hold(key, tracks)
+		return tracks, nil
 	}
 
 	var listing struct {
@@ -503,11 +580,81 @@ func (o *Originals) tracks(ctx context.Context, artist, album, title string) ([]
 	if len(tracks) == 0 {
 		return nil, o.miss(key, ErrNotFound)
 	}
+	o.hold(key, tracks)
+	return tracks, nil
+}
+
+func (o *Originals) hold(key string, tracks []listed) {
 	o.mu.Lock()
 	if o.tracklist == nil {
 		o.tracklist = make(map[string][]listed)
 	}
 	o.tracklist[key] = tracks
+	o.mu.Unlock()
+}
+
+// mbTracks are an album's tracks as MusicBrainz lists them on the first
+// release of its release group, each with its artist. ErrNotFound means
+// MusicBrainz has no such album, or no tracks for it.
+func (o *Originals) mbTracks(ctx context.Context, artist, album string) ([]listed, error) {
+	groups, err := o.releaseGroups(ctx, artist, album)
+	if err != nil {
+		return nil, err
+	}
+	name, whole := lettersOnly(album, true), lettersOnly(album, false)
+	var group string
+	for _, g := range groups {
+		if g.ID != "" && g.is(artist, name, whole) && (group == "" || g.Primary == "Album") {
+			group = g.ID
+		}
+	}
+	if group == "" {
+		return nil, ErrNotFound
+	}
+	// Held by the group: two names of one record are one list.
+	o.mu.Lock()
+	tracks, cached := o.groupTracks[group]
+	o.mu.Unlock()
+	if cached {
+		return tracks, nil
+	}
+
+	var found struct {
+		Releases []struct {
+			Media []struct {
+				Tracks []struct {
+					Title  string `json:"title"`
+					Credit []struct {
+						Name string `json:"name"`
+						Join string `json:"joinphrase"`
+					} `json:"artist-credit"`
+				} `json:"tracks"`
+			} `json:"media"`
+		} `json:"releases"`
+	}
+	endpoint := o.MusicBrainz + "/ws/2/release?fmt=json&limit=1&inc=recordings%2Bartist-credits&release-group=" + url.QueryEscape(group)
+	if err := o.askMB(ctx, endpoint, &found); err != nil {
+		return nil, err
+	}
+	for _, r := range found.Releases {
+		for _, m := range r.Media {
+			for _, t := range m.Tracks {
+				credit := ""
+				for _, c := range t.Credit {
+					credit += c.Name + c.Join
+				}
+				tracks = append(tracks, listed{title: t.Title, artist: credit})
+			}
+		}
+	}
+	if len(tracks) == 0 {
+		return nil, ErrNotFound
+	}
+	o.mu.Lock()
+	if o.groupTracks == nil {
+		o.groupTracks = make(map[string][]listed)
+	}
+	o.groupTracks[group] = tracks
 	o.mu.Unlock()
 	return tracks, nil
 }

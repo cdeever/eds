@@ -204,7 +204,10 @@ stereo at 16 kHz.
   under a box set, and keeps it without asking a catalog again; and otherwise
   the original album the track is on: a studio album, or a soundtrack.
   Deezer finds the albums a track is on and lists their tracks; MusicBrainz
-  says which is the original. An original no catalog has a cover for gives
+  says which is the original, and lists a record's tracks when Deezer's
+  search cannot find it, as it cannot find the *Xanadu* soundtrack by three
+  of the four ELO tracks on it. One MusicBrainz search, and one track list,
+  answers for every name a record goes by. An original no catalog has a cover for gives
   way to the album the recognizer heard, when that has one. No rule
   depends on how long the deck was quiet: another record by the same band
   is another record, however soon it is put on.

@@ -65,6 +65,14 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				{"Pigs on the Wing (8-Track Version)", pf, album{Title: "8-Tracks"}},
 				{"Pigs on the Wing 1 (2018 Remix)", pf, album{Title: "Animals (2018 Remix)"}},
 			}
+		case "Olivia Newton-John Magic (Remastered 2022)", "Olivia Newton-John magic":
+			// As on 2026-12-12: her best-of, remastered, and live albums;
+			// not the soundtrack.
+			data = []track{
+				{"Magic (Remastered 2022)", onj, album{Title: "Olivia's Greatest Hits (Vol. 2 / Deluxe Edition / Remastered)"}},
+				{"Magic (Live)", onj, album{Title: "Olivia's Live Hits"}},
+				{"Making A Good Thing Better", onj, album{Title: "Making A Good Thing Better"}},
+			}
 		case "Pink Floyd Dogs":
 			data = []track{
 				{"Dogs", pf, album{Title: "Animals"}},
@@ -177,7 +185,7 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			groups = []group{{"Revelation", "Album", nil, "2008-06-03", []artist{journey}}}
 		case strings.Contains(query, `releasegroup:"Captured"`):
 			groups = []group{{"Captured", "Album", []string{"Live"}, "1981-01-30", []artist{journey}}}
-		case strings.Contains(query, `releasegroup:"Xanadu"`):
+		case strings.Contains(query, `releasegroup:"Xanadu"`), strings.Contains(query, `releasegroup:"Xanadu: From the Original Motion Picture Soundtrack"`):
 			// As on 2026-12-10: three singles called "Xanadu", and the
 			// soundtrack, an album whose secondary type is Soundtrack.
 			groups = []group{
@@ -188,7 +196,69 @@ func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.Contains(query, `releasegroup:"Relics"`):
 			groups = []group{{"Relics", "Album", []string{"Compilation"}, "1971-05-14", []artist{pf}}}
 		}
-		reply(map[string]any{"release-groups": groups})
+		// Only the soundtrack's id is ever asked about.
+		type withID struct {
+			group
+			ID string `json:"id,omitempty"`
+		}
+		out := make([]withID, len(groups))
+		for i, g := range groups {
+			out[i] = withID{group: g}
+			if strings.HasPrefix(g.Title, "Xanadu: From") {
+				out[i].ID = "xanadu-soundtrack"
+			}
+		}
+		reply(map[string]any{"release-groups": out})
+	case r.URL.Path == "/ws/2/recording/":
+		if broken {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		query := r.URL.Query().Get("query")
+		if !strings.Contains(query, `recording:"Magic"`) || !strings.Contains(query, "secondarytype:soundtrack") {
+			reply(map[string]any{"recordings": []any{}})
+			return
+		}
+		// As on 2026-12-12, cut down: the soundtrack among compilations
+		// that also have the recording, and the single.
+		rel := func(title, primary string, secondary []string, date string) map[string]any {
+			return map[string]any{"date": date, "release-group": map[string]any{
+				"title": title, "primary-type": primary, "secondary-types": secondary}}
+		}
+		reply(map[string]any{"recordings": []any{map[string]any{
+			"title": "Magic", "artist-credit": []artist{onj},
+			"releases": []any{
+				rel("Olivia’s Greatest Hits, Vol. 2", "Album", []string{"Compilation"}, "1982"),
+				rel("Magic", "Single", []string{"Soundtrack"}, "1980-05"),
+				rel("Xanadu: From the Original Motion Picture Soundtrack", "Album", []string{"Soundtrack"}, "1980-06-13"),
+				rel("#1 Hits of the ’80s", "Album", []string{"Compilation"}, "2009"),
+			},
+		}}})
+	case r.URL.Path == "/ws/2/release":
+		if broken {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Query().Get("release-group") != "xanadu-soundtrack" || !strings.Contains(r.URL.Query().Get("inc"), "artist-credits") {
+			reply(map[string]any{"releases": []any{}})
+			return
+		}
+		// The soundtrack's first release, as MusicBrainz lists it: the
+		// side the Pi lost on 2026-12-12, by its artist credits.
+		type credit struct {
+			Name string `json:"name"`
+			Join string `json:"joinphrase"`
+		}
+		type track struct {
+			Title  string   `json:"title"`
+			Credit []credit `json:"artist-credit"`
+		}
+		e, o := []credit{{"Electric Light Orchestra", ""}}, []credit{{"Olivia Newton-John", ""}}
+		reply(map[string]any{"releases": []any{map[string]any{"media": []any{
+			map[string]any{"tracks": []track{{"Magic", o}, {"Suddenly", []credit{{"Olivia Newton-John", " & "}, {"Cliff Richard", ""}}}}},
+			map[string]any{"tracks": []track{{"I'm Alive", e}, {"The Fall", e}, {"Don't Walk Away", e}, {"All Over the World", e},
+				{"Xanadu", []credit{{"Olivia Newton-John", " & "}, {"Electric Light Orchestra", ""}}}}},
+		}}}})
 	default:
 		http.NotFound(w, r)
 	}
@@ -262,10 +332,10 @@ func TestAnswersAreHeld(t *testing.T) {
 	o.Has(ctx, "Pink Floyd", "Animals", "Sheep")
 	o.Has(ctx, "Pink Floyd", "Wish You Were Here", "Have a Cigar")
 	o.Has(ctx, "Pink Floyd", "Wish You Were Here", "Welcome to the Machine")
-	// Two more: the album Deezer does not have, asked for by its name and
-	// then by the track, once, and remembered.
-	if after := len(c.asked); after != before+2 {
-		t.Errorf("asked %d more times, want 2: %v", after-before, c.asked[before:])
+	// Three more: the album Deezer does not have, asked for by its name and
+	// then by the track, then of MusicBrainz, once, and remembered.
+	if after := len(c.asked); after != before+3 {
+		t.Errorf("asked %d more times, want 3: %v", after-before, c.asked[before:])
 	}
 }
 
@@ -412,6 +482,105 @@ func TestARecordWithSeveralArtistsHasEachOfTheirTracks(t *testing.T) {
 	} {
 		if got, err := o.On(ctx, elo, xanadu, c.artist, c.title); err != nil || got != c.want {
 			t.Errorf("%s, %q: %v, %v; want %v", c.artist, c.title, got, err, c.want)
+		}
+	}
+}
+
+// The evening of 2026-12-12: "I'm Alive" named the record "Xanadu: From the
+// Original Motion Picture Soundtrack", MusicBrainz's name, which Deezer's
+// search does not find, nor does it find the record by "The Fall". The next
+// track was named as ELO's Time. MusicBrainz lists the record's tracks, and
+// each of side two's is on it, by its own artist; Pilot's "Magic" is not.
+func TestARecordDeezerCannotFindIsListedByMusicBrainz(t *testing.T) {
+	o, c := originals(t)
+	ctx := context.Background()
+	elo, onj := "Electric Light Orchestra", "Olivia Newton-John"
+	record := "Xanadu: From the Original Motion Picture Soundtrack"
+	for _, tr := range []struct {
+		artist, title string
+		want          bool
+	}{
+		{elo, "The Fall", true},
+		{elo, "Don't Walk Away", true},
+		{onj, "Xanadu", true},
+		{"Pilot", "Magic", false},
+		{elo, "Mr. Blue Sky", false},
+	} {
+		got, err := o.On(ctx, elo, record, tr.artist, tr.title)
+		if err != nil || got != tr.want {
+			t.Errorf("%s %q: %v, %v; want %v", tr.artist, tr.title, got, err, tr.want)
+		}
+	}
+	// 02:04 that night: the title song, Olivia Newton-John's, after ELO's
+	// "All Over the World" was held under the recognizer's name. It was
+	// named "Xanadu 45", the single.
+	if got, err := o.On(ctx, elo, xanadu, onj, "Xanadu"); err != nil || !got {
+		t.Errorf("the title song, under the recognizer's name: %v, %v", got, err)
+	}
+	releases := 0
+	for _, a := range c.asked {
+		if strings.HasPrefix(a, "/ws/2/release?") {
+			releases++
+		}
+	}
+	if releases != 1 {
+		t.Errorf("MusicBrainz asked for the record's tracks %d times, want once", releases)
+	}
+}
+
+// MusicBrainz busy is not "the record has no tracks": it is asked again for
+// the next track, and not taken for a record the track is not on.
+func TestABusyMusicBrainzIsNotRemembered(t *testing.T) {
+	o, c := originals(t)
+	ctx := context.Background()
+	c.mbBroken = true
+	if _, err := o.On(ctx, "Electric Light Orchestra", "Xanadu: From the Original Motion Picture Soundtrack", "Electric Light Orchestra", "The Fall"); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("got %v; want MusicBrainz's failure", err)
+	}
+	c.mu.Lock()
+	c.mbBroken = false
+	c.mu.Unlock()
+	if on, err := o.On(ctx, "Electric Light Orchestra", "Xanadu: From the Original Motion Picture Soundtrack", "Electric Light Orchestra", "Don't Walk Away"); err != nil || !on {
+		t.Fatalf("got %v, %v", on, err)
+	}
+}
+
+// Side two in order, as on 2026-12-12: a track Deezer cannot place the
+// record by, then one it can. The first answer is not remembered as "the
+// record has no tracks", which left the next one to the compilation.
+func TestSideTwoInOrder(t *testing.T) {
+	o, _ := originals(t)
+	ctx := context.Background()
+	elo := "Electric Light Orchestra"
+	for _, title := range []string{"Don't Walk Away", "All Over the World"} {
+		got, err := o.Original(ctx, elo, title, xanadu)
+		if err != nil || got != xanadu {
+			t.Errorf("%q: %q, %v; want the soundtrack, as heard", title, got, err)
+		}
+	}
+}
+
+// The evening of 2026-12-12: "Magic (Remastered 2022)", heard as from a
+// best-of. Deezer finds it only on her best-ofs and live albums. It first
+// came out on the Xanadu soundtrack, which MusicBrainz files as one.
+func TestASongFromAFilmIsOnItsSoundtrack(t *testing.T) {
+	o, _ := originals(t)
+	got, err := o.Original(context.Background(), "Olivia Newton-John", "Magic (Remastered 2022)",
+		"Olivia's Greatest Hits (Vol. 2 / Deluxe Edition / Remastered)")
+	if err != nil || got != "Xanadu: From the Original Motion Picture Soundtrack" {
+		t.Errorf("got %q, %v; want the soundtrack", got, err)
+	}
+}
+
+// A song from no film is asked about once, and is not given one.
+func TestASongFromNoFilmHasNoSoundtrack(t *testing.T) {
+	o, c := originals(t)
+	if got, err := o.Original(context.Background(), "Pink Floyd", "Time", ""); err != nil || got != "The Dark Side of the Moon" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for _, a := range c.asked {
+		if strings.HasPrefix(a, "/ws/2/recording/") {
+			t.Errorf("asked for a soundtrack with an original named: %s", a)
 		}
 	}
 }

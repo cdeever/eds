@@ -161,9 +161,11 @@ the turntable the same night, pushed to the backend Pi as `4e51363`: *Infinity*
 named in 3.4 seconds (`named_by=original`), and the stand lit from its
 sleeve.
 
+
 On 2026-12-10, on the backend Pi: side two of the *Xanadu* soundtrack, not in
 the collection, went dark after its first track named (#125, #127). Three
 places where the code was stricter than this record:
+
 
 - **A soundtrack was not an original.** MusicBrainz files the record as an
   album of secondary type Soundtrack, and only an album with no secondary
@@ -187,10 +189,24 @@ places where the code was stricter than this record:
   again; and an original with no cover gives way to the recognizer's album,
   when that has one.
 
+
 Tested on the host with the catalogs' answers of that day (the old code names
 the compilation, and no album for the title song), and against the live
 catalogs: "All Over the World" names the soundtrack; the title song, "I'm
 Alive" and Olivia Newton-John's "Magic" are on it; Pilot's "Magic" is not.
+
+On 2026-12-12, the same record again, after the fixes of 12-10: "I'm Alive"
+and "Don't Walk Away" kept the soundtrack, but "The Fall" was named as ELO's
+*Time* and the title song as the single, and "Magic" (heard as from a 2022
+best-of) as the best-of. Deezer's search finds the soundtrack by one of the
+side's five tracks, and finds "Magic" only on best-ofs and live albums. Two
+additions, both still under this record's rules: **a record Deezer cannot
+find has its tracks listed by MusicBrainz**, by the release group that named
+it, and **when no catalog names an original, MusicBrainz is asked whether the
+recording is on a soundtrack album**, and only that: an album it files as a
+soundtrack and nothing else. Asked for studio albums the same way, it names
+compilations filed without a type (*#1 Hits of the '80s*, 2009, for
+"Magic"), which is why it is not.
 
 On the turntable:
 
