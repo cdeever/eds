@@ -7,13 +7,17 @@ weight: 14
 
 | | |
 |---|---|
-| **Status** | {{< adr-status "Proposed" >}} — until it has been tried against the account; see [What would settle it](#what-would-settle-it) |
+| **Status** | {{< adr-status "Deprecated" >}} 2026-12-12: TIDAL is dropped as a source, by the owner's decision; never built. Opened 2026-10-10 as `Proposed` |
 | **Date** | 2026-10-10 |
 | **Scope** | How the TIDAL driver learns what is playing. |
 | **Priority** | The lowest of the four players, by the owner's choice. Built last. |
 | **Related** | [ADR-0006](/docs/architecture/decisions/0006-now-playing-bus-of-drivers/), [ADR-0007](/docs/architecture/decisions/0007-drivers-are-portable-go/), [ADR-0012](/docs/architecture/decisions/0012-spotify-by-web-api/) |
 
 ---
+
+> **Deprecated 2026-12-12.** The owner dropped TIDAL as a now-playing
+> source. No driver was built and nothing depends on this record; it is kept
+> for the reasoning, should TIDAL ever come back.
 
 ## Context
 

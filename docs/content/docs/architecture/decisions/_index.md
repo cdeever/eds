@@ -81,8 +81,8 @@ and incidents under the same names. To keep the two apart:
 | [0010](0010-home-lan-relay/) | 2026-10-10 | Home-LAN drivers reach the broker through a dual-homed mobile Pi | {{< adr-status "Accepted" >}} |
 | [0011](0011-itunes-by-remote-pairing/) | 2026-10-10 | iTunes is read by remote pairing, the way the phone remote does it | {{< adr-status "Accepted" >}} |
 | [0012](0012-spotify-by-web-api/) | 2026-10-10 | Spotify is read from the account, through the Web API | {{< adr-status "Accepted" >}} |
-| [0013](0013-musicbee-by-remote-protocol/) | 2026-10-10 | MusicBee is read through the MusicBee Remote plugin's protocol | {{< adr-status "Proposed" >}} |
-| [0014](0014-tidal-by-lastfm/) | 2026-10-10 | TIDAL is read through Last.fm, because nothing better is offered | {{< adr-status "Proposed" >}} |
+| [0013](0013-musicbee-by-remote-protocol/) | 2026-10-10 | MusicBee is read through the MusicBee Remote plugin's protocol (deferred, a future enhancement) | {{< adr-status "Proposed" >}} |
+| [0014](0014-tidal-by-lastfm/) | 2026-10-10 | TIDAL is read through Last.fm, because nothing better is offered (TIDAL dropped) | {{< adr-status "Deprecated" >}} |
 | [0015](0015-eds-builds-its-own-pi-images/) | 2026-10-10 | EdS builds its own Pi images, on Deevnet IoTaaS's base; a relay is an agent Pi with a second leg | {{< adr-status "Accepted" >}} |
 | [0016](0016-a-source-can-be-reported-without-its-cover/) | 2026-10-11 | A source can be reported without its cover, and Spotify is: known, and not lit | {{< adr-status "Accepted" >}} |
 | [0017](0017-an-agent-pi-is-a-registered-device/) | 2026-10-11 | An agent Pi is a registered device, and reports its events like one | {{< adr-status "Accepted" >}} |

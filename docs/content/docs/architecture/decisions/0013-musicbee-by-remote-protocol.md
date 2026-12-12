@@ -7,12 +7,16 @@ weight: 13
 
 | | |
 |---|---|
-| **Status** | {{< adr-status "Proposed" >}} — the protocol has been read and does what is needed; it has not been tried against a real MusicBee. See [What would settle it](#what-would-settle-it) |
+| **Status** | {{< adr-status "Proposed" >}}, deferred 2026-12-12 as a future enhancement: the protocol has been read and does what is needed; it has not been tried against a real MusicBee. See [What would settle it](#what-would-settle-it) |
 | **Date** | 2026-10-10 |
 | **Scope** | How the MusicBee driver learns of track changes and gets artwork. |
 | **Related** | [ADR-0006](/docs/architecture/decisions/0006-now-playing-bus-of-drivers/), [ADR-0007](/docs/architecture/decisions/0007-drivers-are-portable-go/), [ADR-0010](/docs/architecture/decisions/0010-home-lan-relay/), [ADR-0011](/docs/architecture/decisions/0011-itunes-by-remote-pairing/) |
 
 ---
+
+> **Deferred 2026-12-12.** MusicBee stays a source EdS means to read, but
+> not before 2027: no MusicBee is in the room today. This record stands as the
+> plan for when it is built.
 
 ## Context
 
