@@ -18,12 +18,20 @@ type catalogs struct {
 	mu       sync.Mutex
 	asked    []string
 	mbBroken bool
+	// mbOnce: MusicBrainz answers once, and is then too busy, as it was
+	// for the Pi on 2026-12-12.
+	mbOnce bool
+	mbSeen int
 }
 
 func (c *catalogs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.asked = append(c.asked, r.URL.Path+"?"+r.URL.RawQuery)
 	broken := c.mbBroken
+	if strings.HasPrefix(r.URL.Path, "/ws/2/") {
+		c.mbSeen++
+		broken = broken || (c.mbOnce && c.mbSeen > 1)
+	}
 	c.mu.Unlock()
 	q := r.URL.Query().Get("q")
 	reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
@@ -340,6 +348,28 @@ func TestASoundtrackIsAnOriginal(t *testing.T) {
 	got, err := o.Original(context.Background(), "Electric Light Orchestra", "All Over the World", xanadu)
 	if err != nil || got != xanadu {
 		t.Errorf("got %q, %v; want the soundtrack, as heard", got, err)
+	}
+}
+
+// Deezer's "Xanadu" and the recognizer's "Xanadu (From the Original Motion
+// Picture Soundtrack)" are one search at MusicBrainz, and it is made once: on
+// the Pi, the second was refused, and the compilation Deezer also names was
+// taken (CHG-0051).
+func TestOneSearchAnswersForBothNamesOfTheSoundtrack(t *testing.T) {
+	o, c := originals(t)
+	c.mbOnce = true
+	got, err := o.Original(context.Background(), "Electric Light Orchestra", "All Over the World", xanadu)
+	if err != nil || got != xanadu {
+		t.Errorf("got %q, %v; want the soundtrack, as heard", got, err)
+	}
+	searches := 0
+	for _, a := range c.asked {
+		if strings.Contains(a, "Xanadu") && strings.HasPrefix(a, "/ws/2/") {
+			searches++
+		}
+	}
+	if searches != 1 {
+		t.Errorf("MusicBrainz asked for Xanadu %d times, want once", searches)
 	}
 }
 

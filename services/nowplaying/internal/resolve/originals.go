@@ -43,10 +43,11 @@ type Originals struct {
 	Candidates int
 
 	mu        sync.Mutex
-	tracklist map[string][]listed // album key: its tracks, as Deezer lists them
-	listed    map[string]bool     // album key: asked, and nothing found
-	kinds     map[string]kind     // album title: what kind of release it is
-	originals map[string]string   // track key: its original album, or "" for none
+	tracklist map[string][]listed       // album key: its tracks, as Deezer lists them
+	listed    map[string]bool           // album key: asked, and nothing found
+	kinds     map[string]kind           // album title: what kind of release it is
+	searched  map[string][]releaseGroup // a MusicBrainz search: its answer
+	originals map[string]string         // track key: its original album, or "" for none
 	// artist key: its studio albums, or the zero Discography for none
 	// (ADR-0041)
 	discographies map[string]Discography
@@ -318,7 +319,8 @@ func (o *Originals) search(ctx context.Context, artist, asked, title string) ([]
 // "Animals Test Acetate", and "Xanadu (From the Original Motion Picture
 // Soundtrack)" is "Xanadu: From the Original Motion Picture Soundtrack" and
 // not one of the singles called "Xanadu". The answer is held under the whole
-// name, so that the album and the single called after it are two questions.
+// name: the album and the single called after it are two answers, from one
+// search.
 func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error) {
 	name := lettersOnly(album, true)
 	whole := lettersOnly(album, false)
@@ -330,40 +332,13 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 		return k, nil
 	}
 
-	var found struct {
-		Groups []struct {
-			Title     string   `json:"title"`
-			Primary   string   `json:"primary-type"`
-			Secondary []string `json:"secondary-types"`
-			First     string   `json:"first-release-date"`
-			Credit    []struct {
-				Name string `json:"name"`
-			} `json:"artist-credit"`
-		} `json:"release-groups"`
-	}
-	term := fmt.Sprintf(`artist:"%s" AND releasegroup:"%s"`, quoted(artist), quoted(stripEdition(album)))
-	endpoint := o.MusicBrainz + "/ws/2/release-group/?fmt=json&limit=10&query=" + url.QueryEscape(term)
-	// MusicBrainz answers 503 to a caller it thinks is too quick, and asks
-	// it to slow down. Once more, after a pause, is as patient as a lookup
-	// that someone is waiting on can be.
-	for attempt := 0; ; attempt++ {
-		if err := o.waitMB(ctx); err != nil {
-			return kind{}, err
-		}
-		err := getJSON(ctx, o.HTTP, o.UserAgent, endpoint, &found)
-		if err == nil {
-			break
-		}
-		if attempt > 0 || !strings.Contains(err.Error(), "503") {
-			return kind{}, err
-		}
-		o.mu.Lock()
-		o.lastMB = time.Now().Add(time.Second)
-		o.mu.Unlock()
+	groups, err := o.releaseGroups(ctx, artist, album)
+	if err != nil {
+		return kind{}, err
 	}
 
 	k = kind{title: album}
-	for _, g := range found.Groups {
+	for _, g := range groups {
 		names := make([]string, 0, len(g.Credit))
 		for _, c := range g.Credit {
 			names = append(names, c.Name)
@@ -389,6 +364,63 @@ func (o *Originals) kind(ctx context.Context, artist, album string) (kind, error
 	o.kinds[key] = k
 	o.mu.Unlock()
 	return k, nil
+}
+
+// releaseGroup is one of MusicBrainz's answers to a search for an album.
+type releaseGroup struct {
+	Title     string   `json:"title"`
+	Primary   string   `json:"primary-type"`
+	Secondary []string `json:"secondary-types"`
+	First     string   `json:"first-release-date"`
+	Credit    []struct {
+		Name string `json:"name"`
+	} `json:"artist-credit"`
+}
+
+// releaseGroups are MusicBrainz's answers to a search for an album by its
+// artist, held by the search. Two names can be one search: Deezer's "Xanadu"
+// and the recognizer's "Xanadu (From the Original Motion Picture
+// Soundtrack)" both ask for "Xanadu", and only the second is the soundtrack.
+// Asked twice, the second could be refused, or run out of time, and leave
+// the compilation the catalog also names (CHG-0051).
+func (o *Originals) releaseGroups(ctx context.Context, artist, album string) ([]releaseGroup, error) {
+	term := fmt.Sprintf(`artist:"%s" AND releasegroup:"%s"`, quoted(artist), quoted(stripEdition(album)))
+	o.mu.Lock()
+	groups, cached := o.searched[term]
+	o.mu.Unlock()
+	if cached {
+		return groups, nil
+	}
+
+	var found struct {
+		Groups []releaseGroup `json:"release-groups"`
+	}
+	endpoint := o.MusicBrainz + "/ws/2/release-group/?fmt=json&limit=10&query=" + url.QueryEscape(term)
+	// MusicBrainz answers 503 to a caller it thinks is too quick, and asks
+	// it to slow down. Once more, after a pause, is as patient as a lookup
+	// that someone is waiting on can be.
+	for attempt := 0; ; attempt++ {
+		if err := o.waitMB(ctx); err != nil {
+			return nil, err
+		}
+		err := getJSON(ctx, o.HTTP, o.UserAgent, endpoint, &found)
+		if err == nil {
+			break
+		}
+		if attempt > 0 || !strings.Contains(err.Error(), "503") {
+			return nil, err
+		}
+		o.mu.Lock()
+		o.lastMB = time.Now().Add(time.Second)
+		o.mu.Unlock()
+	}
+	o.mu.Lock()
+	if o.searched == nil {
+		o.searched = make(map[string][]releaseGroup)
+	}
+	o.searched[term] = found.Groups
+	o.mu.Unlock()
+	return found.Groups, nil
 }
 
 // originalTypes reports whether an album with these MusicBrainz secondary
