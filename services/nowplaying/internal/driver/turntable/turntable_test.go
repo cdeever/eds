@@ -24,6 +24,23 @@ type sink struct {
 	mu      sync.Mutex
 	updates []driver.Update
 	online  []bool
+	inputs  []contract.Input
+}
+
+func (s *sink) Input(in contract.Input) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inputs = append(s.inputs, in)
+}
+
+func (s *sink) words() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.inputs))
+	for _, in := range s.inputs {
+		out = append(out, in.Silent)
+	}
+	return out
 }
 
 func (s *sink) Online(online bool) {
@@ -82,11 +99,20 @@ func (l *line) plug() *io.PipeWriter {
 	return w
 }
 
+// play plays the same sound on both channels.
 func play(t *testing.T, w io.Writer, sound func() []int16, seconds int) {
 	t.Helper()
-	raw := make([]byte, blockSamples*2)
-	for i, s := range sound() {
-		binary.LittleEndian.PutUint16(raw[2*i:], uint16(s))
+	playStereo(t, w, sound, sound, seconds)
+}
+
+// playStereo plays one sound on the left and another on the right.
+func playStereo(t *testing.T, w io.Writer, left, right func() []int16, seconds int) {
+	t.Helper()
+	raw := make([]byte, blockSamples*2*2)
+	l, r := left(), right()
+	for i := range l {
+		binary.LittleEndian.PutUint16(raw[4*i:], uint16(l[i]))
+		binary.LittleEndian.PutUint16(raw[4*i+2:], uint16(r[i]))
 	}
 	for i := 0; i < seconds*second; i++ {
 		if _, err := w.Write(raw); err != nil {
@@ -266,4 +292,59 @@ func TestTheRecognizerIsAProgram(t *testing.T) {
 	if err == nil || time.Since(started) > 10*time.Second {
 		t.Fatalf("got %v after %s", err, time.Since(started))
 	}
+}
+
+// The evening of 2026-10-25: the amplifier's tape selector dropped the left
+// channel, and the driver, listening to the left alone, stopped the stand in
+// the middle of a side (ADR-0048). Now the side is followed on the right and
+// named, and the input says the left is silent: none when listening starts,
+// left twenty seconds later, and none again twenty seconds after the
+// selector is worked.
+func TestARecordWithItsLeftChannelGone(t *testing.T) {
+	cable := &line{}
+	w := cable.plug()
+	out := &sink{}
+	d := &Driver{Source: "turntable", Capture: cable, Recognizer: knows{intro}, Sink: out, Logger: quiet}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- d.Run(ctx) }()
+
+	playStereo(t, w, hush, tone, ClipSeconds+1)
+	eventually(t, "the track is reported", func() bool {
+		s := out.states()
+		return len(s) == 2 && s[1].State == contract.Playing && s[1].Track != nil && s[1].Track.Title == "Introduction"
+	})
+	playStereo(t, w, hush, tone, 20-ClipSeconds)
+	eventually(t, "the left channel is said silent", func() bool {
+		return strings.Join(out.words(), ",") == "none,left"
+	})
+	out.mu.Lock()
+	left := out.inputs[1]
+	out.mu.Unlock()
+	if left.LeftDB > -80 || left.RightDB < -30 || left.V != contract.Version {
+		t.Errorf("the levels: %+v", left)
+	}
+
+	// The side ends: nothing can be told about either channel.
+	play(t, w, hush, 25)
+	eventually(t, "stopped", func() bool {
+		s := out.states()
+		return s[len(s)-1].State == contract.Stopped
+	})
+	if got := strings.Join(out.words(), ","); got != "none,left" {
+		t.Errorf("between sides the word changed: %s", got)
+	}
+
+	// The selector worked, and the next side has both.
+	play(t, w, tone, 21)
+	eventually(t, "both channels heard again", func() bool {
+		return strings.Join(out.words(), ",") == "none,left,none"
+	})
+	if got := len(out.states()); got < 3 {
+		t.Errorf("states: %+v", out.states())
+	}
+
+	cancel()
+	w.Close()
+	<-done
 }

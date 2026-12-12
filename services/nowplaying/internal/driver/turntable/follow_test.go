@@ -400,3 +400,42 @@ func TestSame(t *testing.T) {
 		}
 	}
 }
+
+// A contact that crackles drops a channel for a moment, often: the word
+// changes only after twenty seconds one way, and twenty the other.
+func TestAChannelThatCrackles(t *testing.T) {
+	c := newChannels(20*second, DefaultSilenceDB)
+	loud, gone := -20.0, -90.0
+	for i := 0; i < 60*second; i++ {
+		left := loud
+		if i%7 == 0 {
+			left = gone
+		}
+		if c.hear(left, loud) {
+			t.Fatalf("block %d: the word changed to %s", i, c.word)
+		}
+	}
+	for i := 0; i < 20*second-1; i++ {
+		if c.hear(gone, loud) {
+			t.Fatalf("the word changed after %d blocks", i+1)
+		}
+	}
+	if !c.hear(gone, loud) || c.word != "left" {
+		t.Fatalf("after twenty seconds: %s", c.word)
+	}
+	if l, r := c.levels(); l != gone || r != loud {
+		t.Errorf("levels %v, %v", l, r)
+	}
+	// Both silent changes nothing; the right gone is the right.
+	for i := 0; i < 60*second; i++ {
+		if c.hear(gone, gone) {
+			t.Fatal("silence on both changed the word")
+		}
+	}
+	for i := 0; i < 20*second; i++ {
+		c.hear(loud, gone)
+	}
+	if c.word != "right" {
+		t.Errorf("got %s, want right", c.word)
+	}
+}

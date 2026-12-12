@@ -129,6 +129,34 @@ type Source struct {
 	ID string `json:"id"`
 	Presence
 	Now *Playing `json:"now,omitempty"`
+	// Input is which channel of the source's input is silent, for a driver
+	// that listens (ADR-0048). Nil until it has said.
+	Input *Input `json:"input,omitempty"`
+
+	played time.Time // when it was last heard playing
+}
+
+// Input is a listening driver's word on its two channels (ADR-0048).
+type Input struct {
+	Silent  string  `json:"silent"` // "none", "left" or "right"
+	LeftDB  float64 `json:"left_db"`
+	RightDB float64 `json:"right_db"`
+}
+
+// NothingHeardAfter is how long a source's equipment can be switched on with
+// nothing heard from it before the page says so (ADR-0055). Longer than a
+// record takes to turn over, and than the twenty seconds after a side ends
+// before its driver says stopped.
+const NothingHeardAfter = 2 * time.Minute
+
+// NothingHeard is a source whose equipment is switched on and that has
+// played nothing for NothingHeardAfter: on the turntable, an input that
+// carries no sound at all, which is what the amplifier's tape selector does
+// when its contacts drop both channels (ADR-0055).
+type NothingHeard struct {
+	Source string    `json:"source"`
+	Switch string    `json:"switch"` // the beacon that says it is on
+	Since  time.Time `json:"since"`  // switched on, or last heard playing
 }
 
 // Swatch is one color of a scene and its share of the strip.
@@ -168,6 +196,7 @@ type Stand struct {
 type Beacon struct {
 	ID string `json:"id"`
 	Presence
+	on time.Time // when it was last heard to come on; zero while it is not
 }
 
 // Screen is a cover screen (ADR-0020): a device that shows the cover and can
@@ -249,6 +278,9 @@ type Snapshot struct {
 	// SpotifyDriver is whether Spotify's driver is switched on: DriverOn or
 	// DriverOff (ADR-0051).
 	SpotifyDriver string `json:"spotify_driver"`
+	// NothingHeard are sources switched on and silent for too long
+	// (ADR-0055).
+	NothingHeard []NothingHeard `json:"nothing_heard"`
 }
 
 type cover struct {
@@ -274,6 +306,7 @@ type View struct {
 	lastKey   string
 	standAll  bool
 	spotifyOn bool
+	unheard   string // the sources last found NothingHeard, as Expire compares them
 }
 
 // New makes an empty View for topics under prefix.
@@ -300,6 +333,7 @@ func Topics(prefix string) []string {
 		prefix + "/nowplaying/status",
 		prefix + "/nowplaying/source/+/state",
 		prefix + "/nowplaying/source/+/status",
+		prefix + "/nowplaying/source/+/input",
 		prefix + "/lightstand/+/scene",
 		prefix + "/lightstand/+/state",
 		prefix + "/lightstand/+/status",
@@ -391,10 +425,29 @@ func (v *View) apply(topic string, payload []byte, retained bool) bool {
 			if !ok {
 				return false
 			}
+			// Music last heard: while it plays, and when it stops.
+			if p.State == "playing" || (s.Now != nil && s.Now.State == "playing") {
+				s.played = v.now()
+			}
 			s.Now = p
 			return true
 		case "status":
 			return s.hear(payload, retained, v.now())
+		case "input":
+			var m struct {
+				V int `json:"v"`
+				Input
+			}
+			if json.Unmarshal(payload, &m) != nil || m.V != ContractVersion {
+				return false
+			}
+			switch m.Silent {
+			case "none", "left", "right":
+			default:
+				return false
+			}
+			s.Input = &m.Input
+			return true
 		}
 
 	case len(parts) == 3 && parts[0] == "lightstand":
@@ -427,7 +480,10 @@ func (v *View) apply(topic string, payload []byte, retained bool) bool {
 		if presence(payload) == "" {
 			return false
 		}
-		return v.beacon(parts[1]).hear(payload, retained, v.now())
+		b := v.beacon(parts[1])
+		changed := b.hear(payload, retained, v.now())
+		b.noteOn(v.now())
+		return changed
 
 	case len(parts) == 3 && parts[0] == "screen" && parts[2] == "status":
 		if presence(payload) == "" {
@@ -501,11 +557,64 @@ func (v *View) Expire() bool {
 	}
 	for _, b := range v.beacons {
 		changed = b.lapse(now) || changed
+		b.noteOn(now)
+	}
+	// Two minutes of nothing is noticed here too: no message marks it.
+	if key := nothingHeardKey(v.nothingHeard()); key != v.unheard {
+		v.unheard = key
+		changed = true
 	}
 	for _, s := range v.screens {
 		changed = s.lapse(now) || changed
 	}
 	return changed
+}
+
+// noteOn keeps when the beacon came on, and forgets it when it goes off.
+func (b *Beacon) noteOn(now time.Time) {
+	on := b.State == PresenceOnline || b.State == PresenceClaimed
+	switch {
+	case !on:
+		b.on = time.Time{}
+	case b.on.IsZero():
+		b.on = now
+	}
+}
+
+// nothingHeard are the sources whose beacon has been on, and that have not
+// played, for NothingHeardAfter. A beacon speaks for the source its name
+// begins with: turntable-power-01 for the turntable. A source whose driver
+// is not online is left out: the page already says it is down.
+func (v *View) nothingHeard() []NothingHeard {
+	var out []NothingHeard
+	now := v.now()
+	for _, b := range v.beacons {
+		if b.on.IsZero() || b.State == PresenceUnheard {
+			continue
+		}
+		id, _, ok := strings.Cut(b.ID, "-power")
+		s := v.sources[id]
+		if !ok || s == nil || s.State != PresenceOnline || (s.Now != nil && s.Now.State == "playing") {
+			continue
+		}
+		since := b.on
+		if s.played.After(since) {
+			since = s.played
+		}
+		if now.Sub(since) >= NothingHeardAfter {
+			out = append(out, NothingHeard{Source: id, Switch: b.ID, Since: since.UTC()})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Source < out[j].Source })
+	return out
+}
+
+func nothingHeardKey(n []NothingHeard) string {
+	ids := make([]string, len(n))
+	for i, x := range n {
+		ids[i] = x.Source
+	}
+	return strings.Join(ids, ",")
 }
 
 // presence is "online" or "offline", or nothing for anything else.
@@ -578,6 +687,10 @@ func (v *View) Snapshot() Snapshot {
 		Recent:        append([]Play{}, v.recent...),
 		StandSources:  StandRecords,
 		SpotifyDriver: DriverOff,
+		NothingHeard:  v.nothingHeard(),
+	}
+	if out.NothingHeard == nil {
+		out.NothingHeard = []NothingHeard{}
 	}
 	if v.standAll {
 		out.StandSources = StandAll

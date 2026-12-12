@@ -447,7 +447,21 @@ function switched(id) {
 
 function drawFrame(page) {
   const services = ["nowplayd", "lightd"].map((name) => presencePill(name, page.services[name]));
-  const sources = page.sources.map((s) => presencePill(DRIVERS[s.id] || s.id, s.presence));
+  const sources = page.sources.map((s) => {
+    const node = presencePill(DRIVERS[s.id] || s.id, s.presence);
+    // One channel of the turntable's input silent (ADR-0048): amber, and
+    // which. A driver that is not heard is shown as that, whatever its input
+    // last said.
+    const silent = s.input && (s.input.silent === "left" || s.input.silent === "right") ? s.input.silent : "";
+    if (silent && s.presence === "online") {
+      node.className = "pill warn";
+      node.textContent = `${DRIVERS[s.id] || s.id}: ${silent} channel silent`;
+      node.title = `The ${silent} channel of its input has been silent while the other carries music ` +
+        `(left ${s.input.left_db} dBFS, right ${s.input.right_db} dBFS). The record is followed on the other. ` +
+        "Work the amplifier's tape selector.";
+    }
+    return node;
+  });
   const devices = [...page.stands, ...page.screens].map((d) => presencePill(d.id, d.presence));
   // A beacon that is off is not a part that is down: it is a switch that is
   // off, and lit only when it is on.
@@ -480,8 +494,26 @@ function drawFrame(page) {
   $("version").textContent = page.version ? `console ${page.version}` : "";
 }
 
+// What a person has to do, said at the top (ADR-0055). The turntable on and
+// nothing heard for two minutes is, so far, the amplifier's tape selector.
+function drawAlerts(page) {
+  const box = $("alerts");
+  const alerts = (page.nothing_heard || []).map((n) => {
+    const name = n.source === "turntable" ? "turntable" : (DRIVERS[n.source] || n.source);
+    const since = new Date(n.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const node = el("div", "alert");
+    node.append(el("strong", "", `The ${name} is on and nothing has been heard since ${since}.`),
+      document.createTextNode(" If a record is playing, the sound is not reaching EdS: " +
+        "work the amplifier's tape selector back and forth, and set it back."));
+    return node;
+  });
+  box.replaceChildren(...alerts);
+  box.hidden = alerts.length === 0;
+}
+
 function draw(page) {
   if (Number.isInteger(page.strip_leds) && page.strip_leds > 0 && page.strip_leds <= 300) leds = page.strip_leds;
+  drawAlerts(page);
   drawNow(page);
   drawSettings(page);
   drawStands(page);

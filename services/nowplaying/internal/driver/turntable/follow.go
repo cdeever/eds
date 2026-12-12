@@ -79,7 +79,13 @@ func newFollower(interval, stopAfter time.Duration, silenceDB float64) *follower
 // hear takes the next tenth of a second. It returns a clip when it is time
 // for the recognizer to be asked, and nil otherwise.
 func (f *follower) hear(block []int16) []int16 {
-	music := Level(block) >= f.silence
+	return f.hearAt(block, Level(block))
+}
+
+// hearAt is hear with the block's level given: the driver's is its louder
+// channel's, so that one dead channel does not stop the stand (ADR-0048).
+func (f *follower) hearAt(block []int16, level float64) []int16 {
+	music := level >= f.silence
 	if music {
 		if !f.hearing {
 			// The first sound after silence. What is in the ring is the

@@ -286,7 +286,8 @@ func TestTopicsCoverWhatApplyReads(t *testing.T) {
 	want := map[string]bool{
 		"eds/nowplaying/current": true, "eds/nowplaying/current/art": true, "eds/nowplaying/status": true,
 		"eds/nowplaying/source/+/state": true, "eds/nowplaying/source/+/status": true,
-		"eds/lightstand/+/scene": true, "eds/lightstand/+/state": true, "eds/lightstand/+/status": true,
+		"eds/nowplaying/source/+/input": true,
+		"eds/lightstand/+/scene":        true, "eds/lightstand/+/state": true, "eds/lightstand/+/status": true,
 		"eds/lightd/status": true, "eds/beacon/+/status": true,
 		"eds/screen/+/status": true, "eds/nowplaying/stand": true,
 		"eds/nowplaying/source/spotify/switch": true,
@@ -444,5 +445,114 @@ func TestSpotifysSwitchIsReadAndDefaultsToOff(t *testing.T) {
 	}
 	if _, err := EncodeSwitch("yes"); err == nil {
 		t.Error("encoded a word nobody reads")
+	}
+}
+
+// The amplifier's tape selector dropped the left channel (ADR-0048): the
+// driver says so, and the page is told which. A word it does not know is not
+// guessed at.
+func TestASilentChannelIsShown(t *testing.T) {
+	v := New("eds")
+	if !v.Apply("eds/nowplaying/source/turntable/input", []byte(`{"v":1,"silent":"left","left_db":-90.3,"right_db":-24.1,"changed_at":"2026-10-26T01:34:12Z"}`)) {
+		t.Fatal("the input was not taken")
+	}
+	src := v.Snapshot().Sources[0]
+	if src.ID != "turntable" || src.Input == nil || src.Input.Silent != "left" || src.Input.RightDB != -24.1 {
+		t.Fatalf("got %+v", src)
+	}
+	if v.Apply("eds/nowplaying/source/turntable/input", []byte(`{"v":1,"silent":"both"}`)) {
+		t.Error("a word that is not one of the three was taken")
+	}
+}
+
+// The evening of 2026-12-11: the turntable switched on, a record playing in
+// the room, and nothing reaching the driver, the tape selector having
+// dropped both channels. Two minutes on with nothing heard is said; music
+// heard, or the turntable switched off, takes it away.
+func TestATurntableOnAndNotHeard(t *testing.T) {
+	v := New("eds")
+	now := time.Date(2026, 12, 12, 1, 37, 50, 0, time.UTC)
+	v.now = func() time.Time { return now }
+	beacon := func(word string) { v.Apply("eds/beacon/turntable-power-01/status", []byte(word)) }
+	state := func(word string) {
+		v.Apply("eds/nowplaying/source/turntable/state", []byte(`{"v":1,"source":"turntable","player":"turntable","state":"`+word+`","changed_at":"2026-12-12T01:37:54Z"}`))
+	}
+	on := true
+	// The clock runs in steps of thirty seconds or less, and the beacon
+	// and the driver say they are there at each, as they do (ADR-0034).
+	wait := func(d time.Duration) {
+		for d > 0 {
+			step := min(d, 30*time.Second)
+			now, d = now.Add(step), d-step
+			v.Apply("eds/nowplaying/source/turntable/status", []byte("online"))
+			if on {
+				v.Apply("eds/beacon/turntable-power-01/status", []byte("online"))
+			}
+			v.Expire()
+		}
+	}
+	heard := func() []NothingHeard {
+		v.Expire()
+		return v.Snapshot().NothingHeard
+	}
+	v.Apply("eds/nowplaying/source/turntable/status", []byte("online"))
+	beacon("online")
+	state("stopped")
+
+	wait(NothingHeardAfter - time.Second)
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("said too soon: %+v", got)
+	}
+	wait(time.Second)
+	got := heard()
+	if len(got) != 1 || got[0].Source != "turntable" || got[0].Switch != "turntable-power-01" ||
+		!got[0].Since.Equal(time.Date(2026, 12, 12, 1, 37, 50, 0, time.UTC)) {
+		t.Fatalf("got %+v", got)
+	}
+
+	// The selector worked: music, and it is gone.
+	state("playing")
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("still said while playing: %+v", got)
+	}
+	// The side ends and the record is turned over: not two minutes yet.
+	wait(20 * time.Minute)
+	state("stopped")
+	wait(time.Minute)
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("said while the record was turned over: %+v", got)
+	}
+	wait(time.Minute)
+	if got := heard(); len(got) != 1 {
+		t.Fatalf("not said two minutes after the music: %+v", got)
+	}
+
+	// Switched off: a turntable that is off is not expected to be heard.
+	beacon("offline")
+	on = false
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("said with the turntable off: %+v", got)
+	}
+	// On again, the two minutes start again.
+	beacon("online")
+	on = true
+	wait(time.Minute)
+	if got := heard(); len(got) != 0 {
+		t.Fatalf("said a minute after switching on: %+v", got)
+	}
+}
+
+// A driver that is down is shown as down already, and is not also said to
+// hear nothing.
+func TestADriverThatIsDownIsNotAlsoUnheard(t *testing.T) {
+	v := New("eds")
+	now := time.Date(2026, 12, 12, 1, 0, 0, 0, time.UTC)
+	v.now = func() time.Time { return now }
+	v.Apply("eds/nowplaying/source/turntable/status", []byte("offline"))
+	v.Apply("eds/beacon/turntable-power-01/status", []byte("online"))
+	now = now.Add(10 * time.Minute)
+	v.Expire()
+	if got := v.Snapshot().NothingHeard; len(got) != 0 {
+		t.Fatalf("got %+v", got)
 	}
 }
