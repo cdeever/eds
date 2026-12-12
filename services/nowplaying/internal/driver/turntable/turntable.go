@@ -157,6 +157,7 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 
 	f := newFollower(d.interval(), d.stopAfter(), d.silenceDB())
 	ch := newChannels(f.stopAfter, d.silenceDB())
+	tr := newTrace()
 	answers := make(chan answer, 1)
 	failing := false
 
@@ -182,11 +183,16 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 			if ch.hear(left, right) {
 				d.input(ch)
 			}
-			if clip := f.hearAt(block.mono(ch.word), max(left, right)); clip != nil {
+			level := max(left, right)
+			clip := f.hearAt(block.mono(ch.word), level)
+			if clip != nil {
 				go func() {
 					m, err := d.Recognizer.Recognize(ctx, clip)
 					answers <- answer{m, err}
 				}()
+			}
+			if n := tr.block(level, level >= f.silence, f.hearing, clip != nil); n != nil {
+				d.trace(n)
 			}
 
 		case a := <-answers:
@@ -251,6 +257,23 @@ func (d *Driver) input(ch *channels) {
 }
 
 func round(db float64) float64 { return math.Round(db*10) / 10 }
+
+// trace logs what was heard where the driver would otherwise say nothing
+// (#129).
+func (d *Driver) trace(n *note) {
+	silence := d.silenceDB()
+	switch n.key {
+	case noteHeard:
+		d.logger().Info("the turntable hears music after silence", events.Key, n.key,
+			"level_db", round(n.levelDB), "silence_db", silence)
+	case noteIdle:
+		d.logger().Info("the turntable has heard silence for a minute", events.Key, n.key,
+			"peak_db", round(n.peakDB), "mean_db", round(n.meanDB), "silence_db", silence)
+	case noteUnsent:
+		d.logger().Warn("the turntable has heard sound for a minute and sent no clip", events.Key, n.key,
+			"mean_db", round(n.meanDB), "music_pct", math.Round(n.musicShare*100), "silence_db", silence)
+	}
+}
 
 // report publishes what the follower now believes, if that is news.
 func (d *Driver) report(f *follower, last **contract.State) {

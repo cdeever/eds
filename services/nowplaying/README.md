@@ -179,6 +179,13 @@ stereo at 16 kHz.
 - **It knows silence for certain, and nothing else.** Twenty seconds of
   silence is `stopped`. Music is `playing`, with the track when the recognizer
   names it and without one when it cannot. It is never made up.
+- **It leaves a mark where it would otherwise say nothing** (#129). The
+  first music after silence is logged with its level (`turntable.heard`); a
+  minute into silence, the loudest it got (`turntable.idle`); a minute of
+  sound with no clip sent, its level and how much of it was music
+  (`turntable.unsent`). Each once a stretch. A side heard as silence shows
+  as an idle peak just under `NP_TURNTABLE_SILENCE_DB`; an input with
+  nothing on it, far below.
 - **Its clock is the audio.** Everything is counted in tenths of a second
   heard, not in time passed, so a sound card that stalls is not mistaken for
   silence, and a test plays it a side in milliseconds.
