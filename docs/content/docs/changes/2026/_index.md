@@ -59,3 +59,4 @@ bookCollapseSection: true
 | CHG-0049 | 2026-11-11 | [The Ears Wake to "Hey DJ Ed"](0049-the-ears-wake-to-hey-dj-ed/) | Upgrade | {{< status-badge "complete" "Complete" >}} |
 | CHG-0050 | 2026-12-08 | [The Backend Pi Gets a tenant2backend Card](0050-the-backend-pi-gets-a-tenant2backend-card/) | Upgrade | {{< status-badge "planned" "Planned" >}} |
 | CHG-0051 | 2026-12-10 | [The Backend Pi Keeps a Soundtrack's Sleeve](0051-the-backend-pi-keeps-a-soundtracks-sleeve/) | Deployment | {{< status-badge "in-progress" "In progress" >}} |
+| CHG-0052 | 2026-12-12 | [The Backend Pi Hears Both Channels, and Lists a Soundtrack by MusicBrainz](0052-the-backend-pi-hears-both-channels/) | Deployment | {{< status-badge "in-progress" "In progress" >}} |
