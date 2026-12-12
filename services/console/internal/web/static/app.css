@@ -84,6 +84,21 @@ body {
 .pill.up::before { background: var(--good); box-shadow: 0 0 8px var(--good); }
 .pill.down { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--panel-edge)); }
 .pill.down::before { background: var(--bad); }
+.pill.warn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--panel-edge)); }
+.pill.warn::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+/* Something a person has to do, at the top of the page (ADR-0055). */
+.alerts { display: grid; gap: 10px; margin: 0 0 20px; }
+.alerts[hidden] { display: none; }
+.alert {
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--panel-edge));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--text);
+  font-size: 1.05rem;
+}
+.alert strong { color: var(--accent); }
 
 /* --- what is playing ----------------------------------------------------- */
 

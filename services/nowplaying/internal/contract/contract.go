@@ -195,6 +195,7 @@ const (
 //	<prefix>/nowplaying/command              what a controller wants, never retained
 //	<prefix>/nowplaying/source/<id>/command  the same, for one driver, never retained
 //	<prefix>/nowplaying/source/<id>/switch   whether its driver runs, retained (ADR-0051)
+//	<prefix>/nowplaying/source/<id>/input    a channel of its input gone silent, retained (ADR-0048)
 func SourceStateTopic(prefix, id string) string {
 	return prefix + "/nowplaying/source/" + id + "/state"
 }
@@ -205,6 +206,31 @@ func SourceStatusTopic(prefix, id string) string {
 
 func SourceArtTopic(prefix, id string) string {
 	return prefix + "/nowplaying/source/" + id + "/art"
+}
+
+// SourceInputTopic is where a driver that listens says which channel of its
+// input is silent (ADR-0048). Only the turntable's does.
+func SourceInputTopic(prefix, id string) string {
+	return prefix + "/nowplaying/source/" + id + "/input"
+}
+
+// Which channel of an input is silent while the other carries music
+// (ADR-0048).
+const (
+	ChannelNone  = "none"
+	ChannelLeft  = "left"
+	ChannelRight = "right"
+)
+
+// Input is what a listening driver says about its input's two channels:
+// which is silent, and how loud each was over the last second when that
+// changed. It is published when the word changes, and at each start.
+type Input struct {
+	V         int       `json:"v"`
+	Silent    string    `json:"silent"`
+	LeftDB    float64   `json:"left_db"`
+	RightDB   float64   `json:"right_db"`
+	ChangedAt time.Time `json:"changed_at"`
 }
 
 // AllSourcesTopic is the one subscription that covers every source.

@@ -186,9 +186,15 @@ console.**
 
 ## What would settle it
 
+Built on 2026-12-11, two months after it was written, the evening the same
+tape selector dropped both channels
+([ADR-0055](/docs/architecture/decisions/0055-a-turntable-on-and-not-heard-is-said-at-the-top-of-the-console/)).
+`TestARecordWithItsLeftChannelGone` and `TestAChannelThatCrackles` are the
+driver's tests; `TestASilentChannelIsShown` the console's.
+
 Not yet shown:
 
-- [ ] The driver's tests, with stereo audio: a side with the left channel
+- [x] The driver's tests, with stereo audio: a side with the left channel
   silent throughout is followed to the end and named; the word becomes
   `left` after twenty seconds and `none` after twenty seconds of both; a
   side's end with one channel silent leaves the word as it was.

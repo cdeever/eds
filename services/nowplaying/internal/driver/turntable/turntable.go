@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/cdeever/eds/services/nowplaying/internal/contract"
@@ -40,9 +41,15 @@ const blockSamples = Rate / 10
 
 // Capture is where the audio comes from.
 type Capture interface {
-	// Open starts listening. The stream is signed 16-bit little-endian mono
-	// at Rate, and ends when the device does.
+	// Open starts listening. The stream is signed 16-bit little-endian
+	// stereo at Rate, left first, interleaved, and ends when the device does.
 	Open(ctx context.Context) (io.ReadCloser, error)
+}
+
+// InputSink is a Sink that can also say which channel of the input is
+// silent (ADR-0048). The agent's is; a sink that is not is told nothing.
+type InputSink interface {
+	Input(contract.Input)
 }
 
 // Driver follows one turntable.
@@ -126,18 +133,19 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	blocks := make(chan []int16)
+	blocks := make(chan stereo)
 	readErr := make(chan error, 1)
 	go func() {
-		raw := make([]byte, blockSamples*2)
+		raw := make([]byte, blockSamples*2*2)
 		for {
 			if _, err := io.ReadFull(stream, raw); err != nil {
 				readErr <- err
 				return
 			}
-			block := make([]int16, blockSamples)
-			for i := range block {
-				block[i] = int16(binary.LittleEndian.Uint16(raw[2*i:]))
+			block := stereo{make([]int16, blockSamples), make([]int16, blockSamples)}
+			for i := range block.left {
+				block.left[i] = int16(binary.LittleEndian.Uint16(raw[4*i:]))
+				block.right[i] = int16(binary.LittleEndian.Uint16(raw[4*i+2:]))
 			}
 			select {
 			case blocks <- block:
@@ -148,6 +156,7 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 	}()
 
 	f := newFollower(d.interval(), d.stopAfter(), d.silenceDB())
+	ch := newChannels(f.stopAfter, d.silenceDB())
 	answers := make(chan answer, 1)
 	failing := false
 
@@ -166,8 +175,14 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 			if !heard {
 				heard = true
 				d.Sink.Online(true)
+				// A word stored from before a restart does not outlive it.
+				d.input(ch)
 			}
-			if clip := f.hear(block); clip != nil {
+			left, right := Level(block.left), Level(block.right)
+			if ch.hear(left, right) {
+				d.input(ch)
+			}
+			if clip := f.hearAt(block.mono(ch.word), max(left, right)); clip != nil {
 				go func() {
 					m, err := d.Recognizer.Recognize(ctx, clip)
 					answers <- answer{m, err}
@@ -195,6 +210,47 @@ func (d *Driver) listen(ctx context.Context, last **contract.State) (heard bool,
 		d.report(f, last)
 	}
 }
+
+// stereo is a tenth of a second of both channels.
+type stereo struct{ left, right []int16 }
+
+// mono is what the recognizer is given: the two mixed, or, while one is
+// silent, the other alone, so that a dead channel does not halve the clip.
+func (s stereo) mono(silent string) []int16 {
+	switch silent {
+	case contract.ChannelLeft:
+		return s.right
+	case contract.ChannelRight:
+		return s.left
+	}
+	out := make([]int16, len(s.left))
+	for i := range out {
+		out[i] = int16((int32(s.left[i]) + int32(s.right[i])) / 2)
+	}
+	return out
+}
+
+// input says which channel is silent: on the bus, if the sink can, and in
+// the log once each way.
+func (d *Driver) input(ch *channels) {
+	left, right := ch.levels()
+	switch ch.word {
+	case contract.ChannelNone:
+		if ch.said {
+			d.logger().Info("both channels of the turntable's input are heard again", events.Key, "turntable.channel_back",
+				"left_db", round(left), "right_db", round(right))
+		}
+	default:
+		d.logger().Warn("one channel of the turntable's input is silent; the record is followed on the other", events.Key, "turntable.channel_silent",
+			"channel", ch.word, "left_db", round(left), "right_db", round(right))
+	}
+	ch.said = ch.word != contract.ChannelNone
+	if s, ok := d.Sink.(InputSink); ok {
+		s.Input(contract.Input{V: contract.Version, Silent: ch.word, LeftDB: round(left), RightDB: round(right), ChangedAt: d.now().UTC()})
+	}
+}
+
+func round(db float64) float64 { return math.Round(db*10) / 10 }
 
 // report publishes what the follower now believes, if that is news.
 func (d *Driver) report(f *follower, last **contract.State) {

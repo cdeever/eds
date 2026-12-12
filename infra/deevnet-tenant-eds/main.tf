@@ -330,6 +330,7 @@ resource "deevnet_iot_broker_account" "console" {
     "nowplaying/status",
     "nowplaying/source/+/state",
     "nowplaying/source/+/status",
+    "nowplaying/source/+/input", # a channel of the turntable's input gone silent (ADR-0048)
     "lightstand/+/scene",
     "lightstand/+/state",
     "lightstand/+/status",
@@ -382,7 +383,8 @@ resource "deevnet_iot_broker_account" "np_relay" {
     "nowplaying/source/turntable/state",
     "nowplaying/source/turntable/status",
     "nowplaying/source/turntable/art",
-    "log/np-relay", # its own events, into the tenant's log store, as the stand's go
+    "nowplaying/source/turntable/input", # which channel of its input is silent (ADR-0048)
+    "log/np-relay",                      # its own events, into the tenant's log store, as the stand's go
   ]
   # The one thing the agent is told rather than tells (ADR-0020): play, pause,
   # next, previous, louder, quieter, for iTunes and, since ADR-0032, for

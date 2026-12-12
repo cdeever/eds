@@ -17,13 +17,15 @@ import (
 type ALSA struct {
 	// Device is ALSA's name for the input, e.g. plughw:CODEC. A plughw
 	// device, so that ALSA does the converting: an interface offers the
-	// rates and channels it likes, and they are seldom these.
+	// rates and channels it likes, and they are seldom these. Two channels,
+	// each measured: asked for one, the plug layer took the left alone, and
+	// a dead left channel stopped the stand (ADR-0048).
 	Device string
 }
 
 func (a ALSA) Open(ctx context.Context) (io.ReadCloser, error) {
 	cmd := exec.CommandContext(ctx, "arecord", "-q",
-		"-D", a.Device, "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", strconv.Itoa(Rate))
+		"-D", a.Device, "-t", "raw", "-f", "S16_LE", "-c", "2", "-r", strconv.Itoa(Rate))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second

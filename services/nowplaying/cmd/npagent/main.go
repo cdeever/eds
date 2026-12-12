@@ -479,6 +479,22 @@ func (s *busSink) Publish(u driver.Update) {
 	s.logger.Info(sentence(u.State), attrs...)
 }
 
+// Input publishes which channel of a listening driver's input is silent,
+// retained (ADR-0048). The driver logs it; this only puts it on the bus.
+func (s *busSink) Input(in contract.Input) {
+	if s.bus == nil {
+		return
+	}
+	payload, err := json.Marshal(in)
+	if err != nil {
+		s.logger.Warn("could not encode the input's channels", "error", err)
+		return
+	}
+	if err := s.bus.Publish(contract.SourceInputTopic(s.prefix, s.source), payload, true); err != nil {
+		s.logger.Warn("could not publish the input's channels", "error", err)
+	}
+}
+
 // sentence says what a state is, for people:
 // "playing on Spotify: Artist - Title [Album]".
 func sentence(st contract.State) string {

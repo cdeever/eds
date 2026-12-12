@@ -165,7 +165,16 @@ NP_DRIVERS=turntable NP_TURNTABLE_DEVICE=plughw:CODEC bin/npagent watch
 
 Linux only, as it stands: it listens with `arecord`. `arecord -L` lists the
 inputs; a `plughw:` one lets ALSA do the converting to what the driver wants,
-mono at 16 kHz.
+stereo at 16 kHz.
+
+- **It hears both channels, and the louder decides**
+  ([ADR-0048](../../docs/content/docs/architecture/decisions/0048-the-turntable-is-heard-on-both-channels.md)).
+  The amplifier's tape selector can drop one. The record is followed on the
+  other, and `nowplaying/source/turntable/input` says, retained, which is
+  silent: `none`, `left` or `right`, after twenty seconds either way, with a
+  `turntable.channel_silent` or `turntable.channel_back` in the log. Both
+  gone is silence, which the console reports when the turntable is on
+  ([ADR-0055](../../docs/content/docs/architecture/decisions/0055-a-turntable-on-and-not-heard-is-said-at-the-top-of-the-console.md)).
 
 - **It knows silence for certain, and nothing else.** Twenty seconds of
   silence is `stopped`. Music is `playing`, with the track when the recognizer
