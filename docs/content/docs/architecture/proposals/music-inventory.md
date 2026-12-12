@@ -38,8 +38,9 @@ album is looked up again on every play.
 ## What it is
 
 - **It holds the owner's music in every format**: the records on the shelf,
-  the digital libraries in iTunes and MusicBee, the albums saved in Spotify
-  and Tidal, and anything else owned, CDs among them.
+  the digital libraries in iTunes and MusicBee, the albums saved in Spotify,
+  and anything else owned, CDs among them. Not Tidal: the owner uses it for
+  DJing, and EdS does not read it (ADR-0014, deprecated).
 - **Discogs stays the source of truth for the vinyl.** Records are still
   cataloged there, and the inventory keeps itself in step with it.
 - **It enriches, once.** The inventory itself asks the outside services for
@@ -48,7 +49,7 @@ album is looked up again on every play.
   album is looked up once, not on every play.
 - **One identity per album, its own.** The inventory gives each album an ID
   of its own, and keeps the IDs other services use for it, MusicBrainz,
-  Discogs, iTunes, Spotify and Tidal, beside it, so an album heard from any
+  Discogs, iTunes and Spotify, beside it, so an album heard from any
   source is the same album.
 - **It is asked over HTTP**, with a versioned JSON contract (`"v": 1`) and
   an OpenAPI document that keeps both sides honest, as `palette` is asked by

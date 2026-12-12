@@ -10,7 +10,7 @@ weight: 50
 | **Date** | 2026-12-08 |
 | **Change type** | Upgrade |
 | **Status** | {{< status-badge "planned" "Planned" >}} |
-| **Systems** | The home backend Pi, `dv01rpi001p01` (a Pi 4B, 8 GB, on its cable at `192.168.2.40`), with a new card under the same name; `turntable-power-01`, `cover-screen-01`, `lp-stand-01`, `respeaker-01`; the tenant's Terraform (one `deevnet_certificate`) |
+| **Systems** | The home backend Pi, `dv01rpi001p01` (a Pi 4B, 8 GB, on its cable at `192.168.2.40`), with a new card under the same name; `turntable-power-01`, `cover-screen-01`, `lp-stand-01` (not `respeaker-01`, which stays on the tenant); the tenant's Terraform (one `deevnet_certificate`) |
 | **How** | `make -C deploy/backend fetch card pair spotify turntable drivers devices status`, Terraform, and each firmware's `provision_tenant.py` |
 | **Risk** | Medium. The devices move to the new card's broker accounts, one by one. Most likely to go wrong: a device left on the old card's accounts, dark until it is provisioned again |
 | **Decisions** | [ADR-0033](/docs/architecture/decisions/0033-the-whole-back-end-on-one-pi/); Deevnet ADR-0045 (the tool renamed `tenant2backend`) |
@@ -48,7 +48,13 @@ its cable stay the same; only the card changes, and the old one is kept.
 ## Scope
 
 **In scope:** the new card, its certificate, its iTunes pairing and Spotify
-authorization, and the four devices' `creds` partitions.
+authorization, and the `creds` partitions of the three devices this Pi
+serves: the beacon, the cover screen and the stand.
+
+**Out of scope, by decision:** `respeaker-01`. As in
+[CHG-0042](/docs/changes/2026/0042-the-home-pi-becomes-a-deevnet-pi/), it
+stays on the tenant: what it sends is heard by `voiced` and written down by
+`scribe`, and neither runs on this Pi. Moving it would stop voice requests.
 
 **Out of scope:** the home network's DNS (the names already answer
 `192.168.2.40`); the relay Pi and the tenant's workload; publishing the
@@ -127,6 +133,8 @@ still `off`; `/etc/eds/lightd.env` has `MQTT_HOST=mqtt.eds.deevnet.net`.
 checks say `off`.
 
 ### Step 6: The devices
+
+The beacon, the cover screen and the stand; not the reSpeaker (see Scope).
 
 Copy `deploy/backend/devices.json` and `deevnet-kit-ca.pem` aside: they are
 the old card's. Then `make devices`, and on each device, the beacon first, in
