@@ -184,6 +184,7 @@ from the copies kept in step 6.
 | 2026-12-13 15:15:56 | 6 | `lp-stand-01` connected, seven seconds after, with no cable: `mqtt.connected`, then its scene. The owner saw it stop blinking. Nothing yet from `cover-screen-01` or `turntable-power-01` |
 | 2026-12-13 15:20:14 | 6 | `turntable-power-01` connected when the owner switched the turntable on: boot after power, firmware `522e5fc`, DVNT-CORE `192.168.2.43`, broker at once. No cable |
 | 2026-12-13 15:21:27 | 6 | `cover-screen-01` connected after the owner powered it: firmware `e7672d1`, DVNT-CORE `192.168.2.42`, broker at once. No cable. The console shows all three `online`, heard live |
+| 2026-12-13 15:27 | 5 | `make spotify` by the owner, from `~/eds` (`spotify.conf` is gitignored and not in the worktree): authorized until 2027-06-11; devices that count "MEDIA-SERVER,Chris's S22"; `api.spotify.com` reachable. The console's switch is `off`, so the driver asks nothing until it is switched on (ADR-0051). Step 5 complete; `turntable.heard` (#129) seen at 15:27:21 |
 
 ## Follow-ups
 
