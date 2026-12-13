@@ -14,7 +14,7 @@ SHELL := /bin/bash
 
 BUILDER     ?= cdeever@builder
 BUILD_DIR   ?= /srv/eds-backend-build
-PI_HOSTNAME ?= eds-backend
+PI_HOSTNAME ?= dv01rpi001p01
 PI          ?= $(PI_HOSTNAME).local
 PI_USER     ?= eds
 IMAGE       := eds-pi-backend.img.xz
