@@ -60,3 +60,4 @@ bookCollapseSection: true
 | CHG-0050 | 2026-12-08 | [The Backend Pi Gets a tenant2backend Card](0050-the-backend-pi-gets-a-tenant2backend-card/) | Upgrade | {{< status-badge "planned" "Planned" >}} |
 | CHG-0051 | 2026-12-10 | [The Backend Pi Keeps a Soundtrack's Sleeve](0051-the-backend-pi-keeps-a-soundtracks-sleeve/) | Deployment | {{< status-badge "in-progress" "In progress" >}} |
 | CHG-0052 | 2026-12-12 | [The Backend Pi Hears Both Channels, and Lists a Soundtrack by MusicBrainz](0052-the-backend-pi-hears-both-channels/) | Deployment | {{< status-badge "in-progress" "In progress" >}} |
+| CHG-0053 | 2026-12-13 | [voiced Takes Songs, Artists and Albums Alone](0053-voiced-takes-songs-artists-and-albums-alone/) | Deployment | {{< status-badge "in-progress" "In progress" >}} |
