@@ -182,6 +182,8 @@ from the copies kept in step 6.
 | 2026-12-13 15:11 | 4 | `cert install` refused: tenant2backend v0.32.0 wants `metrics`, `ntfy` and `s3` named too. Added to `deevnet_certificate.backend`'s names; planned (those three only), applied by the owner, and the chain saved in the same command |
 | 2026-12-13 15:15 | 4 | Installed: serial `06:7a:ee:2b…`, valid to 2027-12-13, its key the card's. `tenant2backend status` trusts the Deevnet Root and names `mqtt.eds.deevnet.net`; ntfy and Alertmanager still off; `lightd.env` has `MQTT_HOST=mqtt.eds.deevnet.net` |
 | 2026-12-13 15:15:56 | 6 | `lp-stand-01` connected, seven seconds after, with no cable: `mqtt.connected`, then its scene. The owner saw it stop blinking. Nothing yet from `cover-screen-01` or `turntable-power-01` |
+| 2026-12-13 15:20:14 | 6 | `turntable-power-01` connected when the owner switched the turntable on: boot after power, firmware `522e5fc`, DVNT-CORE `192.168.2.43`, broker at once. No cable |
+| 2026-12-13 15:21:27 | 6 | `cover-screen-01` connected after the owner powered it: firmware `e7672d1`, DVNT-CORE `192.168.2.42`, broker at once. No cable. The console shows all three `online`, heard live |
 
 ## Follow-ups
 
