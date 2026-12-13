@@ -177,6 +177,11 @@ from the copies kept in step 6.
 | 2026-12-13 14:52 | 4 | `tenant2backend cert request` (v0.32.0) asks for `mqtt`, `logs`, `grafana`, `metrics`, `ntfy` and `s3`; Terraform names `logs`, `grafana`, `console` itself. Committed as `backend-pi.csr`. `make plan apply` waits: `tfstate.mobile.deevnet.net` does not resolve from home |
 | 2026-12-13 14:55 | 5 | `turntable DEVICE=plughw:CODEC` (listening, online) and `drivers DRIVERS=itunes,spotify,turntable`. `make`'s default name was still `eds-backend`, so the first try hung on an unanswered name; now `dv01rpi001p01` |
 | 2026-12-13 14:58 | 5 | `make push` from main plus this branch: "installed a53109c", all five services active. The stand blinks, on the old card's CA and password, as Step 6 expects |
+| 2026-12-13 15:00 | 6 | **Departure: no device cabled.** The devices trust the Deevnet Root and dial `mqtt.eds.deevnet.net`, so a certificate from Step 4 is already theirs. Their passwords, kept on the Mac from the old card (`deploy/backend/devices.json`), put back with `tenant2backend account rm` and `account add --password-file -`, with each one's grants from `/etc/eds/accounts.conf`: `lp-stand-01`, `cover-screen-01`, `turntable-power-01`. `eds-backend-setup` again: success, 10 accounts |
+| 2026-12-13 15:05 | 4 | On the mobile network: OpenBao was sealed (503); the owner unsealed it. `make plan`: the certificate in place for the new request, and the console's and np-relay's `…/input` grants (ADR-0048, CHG-0053's follow-up). Applied by the owner |
+| 2026-12-13 15:11 | 4 | `cert install` refused: tenant2backend v0.32.0 wants `metrics`, `ntfy` and `s3` named too. Added to `deevnet_certificate.backend`'s names; planned (those three only), applied by the owner, and the chain saved in the same command |
+| 2026-12-13 15:15 | 4 | Installed: serial `06:7a:ee:2b…`, valid to 2027-12-13, its key the card's. `tenant2backend status` trusts the Deevnet Root and names `mqtt.eds.deevnet.net`; ntfy and Alertmanager still off; `lightd.env` has `MQTT_HOST=mqtt.eds.deevnet.net` |
+| 2026-12-13 15:15:56 | 6 | `lp-stand-01` connected, seven seconds after, with no cable: `mqtt.connected`, then its scene. The owner saw it stop blinking. Nothing yet from `cover-screen-01` or `turntable-power-01` |
 
 ## Follow-ups
 
