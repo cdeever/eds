@@ -122,7 +122,8 @@ resource "deevnet_certificate" "console" {
 # the console's, its key is made on the Pi and never leaves it: this takes the
 # request `tenant2backend cert request` wrote there, which is public and kept
 # beside this file. `cert install` refuses a certificate that does not name
-# mqtt, logs and grafana; console is the page.
+# mqtt, logs and grafana, and since tenant2backend v0.32.0 (CHG-0050) metrics,
+# ntfy and s3 too, though EdS turns those three off; console is the page.
 #
 # It lasts a year, and renewing is an apply for the same request. Then
 # `terraform output -json backend_certificate` and `cert install` on the Pi.
@@ -130,7 +131,7 @@ resource "deevnet_certificate" "console" {
 resource "deevnet_certificate" "backend" {
   tenant  = deevnet_tenant.eds.name
   name    = "mqtt"
-  names   = ["logs", "grafana", "console"]
+  names   = ["logs", "grafana", "console", "metrics", "ntfy", "s3"]
   sites   = ["home", "mobile"]
   csr_pem = file("${path.module}/backend-pi.csr")
 }

@@ -9,7 +9,7 @@ weight: 50
 |---|---|
 | **Date** | 2026-12-08 |
 | **Change type** | Upgrade |
-| **Status** | {{< status-badge "planned" "Planned" >}} |
+| **Status** | {{< status-badge "in-progress" "In progress" >}} |
 | **Systems** | The home backend Pi, `dv01rpi001p01` (a Pi 4B, 8 GB, on its cable at `192.168.2.40`), with a new card under the same name; `turntable-power-01`, `cover-screen-01`, `lp-stand-01` (not `respeaker-01`, which stays on the tenant); the tenant's Terraform (one `deevnet_certificate`) |
 | **How** | `make -C deploy/backend fetch card pair spotify turntable drivers devices status`, Terraform, and each firmware's `provision_tenant.py` |
 | **Risk** | Medium. The devices move to the new card's broker accounts, one by one. Most likely to go wrong: a device left on the old card's accounts, dark until it is provisioned again |
@@ -170,6 +170,21 @@ from the copies kept in step 6.
 |---|---|---|
 | 2026-12-08 14:25 | 1 | Image built on the Builder (`ok=64 failed=0`); the 7 unused services turned off, and the check that none is still on passed |
 | 2026-12-12 23:51 | 1 | Rebuilt from `main` at `61e11f8`, on the same take-home base (its sha256 checked first): `ok=64 failed=0`, sha256 `44697d58…`. No ping to the core router missed during the build |
+| 2026-12-13 14:30 | 1 | Fetched at 10 MB/s; `shasum -c` OK, `44697d58…63d8`. Not rebuilt from `698edb7` (#138): the build directory and the image are root's on the Builder, and nothing under `images/` or `deploy/backend` changed since `61e11f8`, so the services are pushed instead (below) |
+| 2026-12-13 ~14:40 | 2 | Flashed with Imager, no customization. `card` staged at `BOOT=~/eds-card` and copied onto `bootfs` by the Mac's shell this time; each file compared after. No pairing written: the kept one was filed as `itunes-eds-backend` |
+| 2026-12-13 14:51 | 3 | Booted at home. A new host key (ED25519 `SHA256:OVbrdCs…R8k`). `tenant2backend status`: vmstorage, vminsert, vmselect, Alertmanager, ntfy and the alerting `off (disabled)`; 10 broker accounts; only the console on `:443`. 510 MB used of 7.8 GB with the services up. The stage deleted after login |
+| 2026-12-13 14:51 | 5 | No new pairing: the kept "EdS home" renamed `secrets/itunes-dv01rpi001p01.sops.json` (iTunes keeps the GUID, not the card) and `make pairing`; the iTunes driver online at 14:51:13 |
+| 2026-12-13 14:52 | 4 | `tenant2backend cert request` (v0.32.0) asks for `mqtt`, `logs`, `grafana`, `metrics`, `ntfy` and `s3`; Terraform names `logs`, `grafana`, `console` itself. Committed as `backend-pi.csr`. `make plan apply` waits: `tfstate.mobile.deevnet.net` does not resolve from home |
+| 2026-12-13 14:55 | 5 | `turntable DEVICE=plughw:CODEC` (listening, online) and `drivers DRIVERS=itunes,spotify,turntable`. `make`'s default name was still `eds-backend`, so the first try hung on an unanswered name; now `dv01rpi001p01` |
+| 2026-12-13 14:58 | 5 | `make push` from main plus this branch: "installed a53109c", all five services active. The stand blinks, on the old card's CA and password, as Step 6 expects |
+| 2026-12-13 15:00 | 6 | **Departure: no device cabled.** The devices trust the Deevnet Root and dial `mqtt.eds.deevnet.net`, so a certificate from Step 4 is already theirs. Their passwords, kept on the Mac from the old card (`deploy/backend/devices.json`), put back with `tenant2backend account rm` and `account add --password-file -`, with each one's grants from `/etc/eds/accounts.conf`: `lp-stand-01`, `cover-screen-01`, `turntable-power-01`. `eds-backend-setup` again: success, 10 accounts |
+| 2026-12-13 15:05 | 4 | On the mobile network: OpenBao was sealed (503); the owner unsealed it. `make plan`: the certificate in place for the new request, and the console's and np-relay's `…/input` grants (ADR-0048, CHG-0053's follow-up). Applied by the owner |
+| 2026-12-13 15:11 | 4 | `cert install` refused: tenant2backend v0.32.0 wants `metrics`, `ntfy` and `s3` named too. Added to `deevnet_certificate.backend`'s names; planned (those three only), applied by the owner, and the chain saved in the same command |
+| 2026-12-13 15:15 | 4 | Installed: serial `06:7a:ee:2b…`, valid to 2027-12-13, its key the card's. `tenant2backend status` trusts the Deevnet Root and names `mqtt.eds.deevnet.net`; ntfy and Alertmanager still off; `lightd.env` has `MQTT_HOST=mqtt.eds.deevnet.net` |
+| 2026-12-13 15:15:56 | 6 | `lp-stand-01` connected, seven seconds after, with no cable: `mqtt.connected`, then its scene. The owner saw it stop blinking. Nothing yet from `cover-screen-01` or `turntable-power-01` |
+| 2026-12-13 15:20:14 | 6 | `turntable-power-01` connected when the owner switched the turntable on: boot after power, firmware `522e5fc`, DVNT-CORE `192.168.2.43`, broker at once. No cable |
+| 2026-12-13 15:21:27 | 6 | `cover-screen-01` connected after the owner powered it: firmware `e7672d1`, DVNT-CORE `192.168.2.42`, broker at once. No cable. The console shows all three `online`, heard live |
+| 2026-12-13 15:27 | 5 | `make spotify` by the owner, from `~/eds` (`spotify.conf` is gitignored and not in the worktree): authorized until 2027-06-11; devices that count "MEDIA-SERVER,Chris's S22"; `api.spotify.com` reachable. The console's switch is `off`, so the driver asks nothing until it is switched on (ADR-0051). Step 5 complete; `turntable.heard` (#129) seen at 15:27:21 |
 
 ## Follow-ups
 

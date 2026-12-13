@@ -66,7 +66,7 @@ sudo nmcli --ask device wifi connect <network>
 It writes the card's name for `tenant2backend`, your login, and a
 folder `eds/` with your public key and your Discogs settings
 (`deploy/discogs.env`, if it is there). `PI_HOSTNAME=` and `PI_USER=` name the
-card and the login; the defaults are `eds-backend` and `eds`.
+card and the login; the defaults are `dv01rpi001p01` (CHG-0050) and `eds`.
 
 Eject the card, put it in the Pi, and power it on. The first boot makes your
 login and restarts once; the second makes the card's CA, its tokens and its
