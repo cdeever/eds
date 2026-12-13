@@ -74,10 +74,12 @@ take-home Pi image, which is Deevnet's step once this card passes.
 
 ### Step 1: Fetch the image
 
-Built 2026-12-08 on the Builder from #123 at `46030e1`, on the take-home base
-with `tenant2backend` v0.32.0: `/srv/eds-backend-build/out/eds-pi-backend.img.xz`,
-sha256 `227e8053efd7032109b1f70ee4fdc4b38dc19be819b53fbdf74146ac19bbcda6`.
-Rebuild from `main` once #123 is merged, if it has moved.
+Rebuilt 2026-12-12 on the Builder from `main` at `61e11f8` (#123 and #130
+to #136 in it, the turntable's trace for #129 among them), on the take-home
+base of 2026-12-08 with `tenant2backend` v0.32.0:
+`/srv/eds-backend-build/out/eds-pi-backend.img.xz`, sha256
+`44697d588ecbb33c149fc7ee5ec8aea444b0d6eed560239310a1715781d263d8`.
+The build of 2026-12-08 from `46030e1` is kept beside it, in `old-46030e1/`.
 
 **Run:**
 
@@ -167,6 +169,7 @@ from the copies kept in step 6.
 | When (UTC) | Step | What happened |
 |---|---|---|
 | 2026-12-08 14:25 | 1 | Image built on the Builder (`ok=64 failed=0`); the 7 unused services turned off, and the check that none is still on passed |
+| 2026-12-12 23:51 | 1 | Rebuilt from `main` at `61e11f8`, on the same take-home base (its sha256 checked first): `ok=64 failed=0`, sha256 `44697d58…`. No ping to the core router missed during the build |
 
 ## Follow-ups
 
