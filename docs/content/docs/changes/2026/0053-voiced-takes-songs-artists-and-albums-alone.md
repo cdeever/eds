@@ -44,7 +44,7 @@ heard (ADR-0055, #133).
 - [x] voiced, nowplayd and the console on the workload log a version built
       from main at or after `698edb7`; eds-inventory from main at or after
       #12's merge.
-- [ ] The relay Pi's `eds-agent-status` names a build at or after `698edb7`.
+- [x] The relay Pi's `eds-agent-status` names a build at or after `698edb7`.
 - [ ] The console's "How to ask" opens from its header.
 - [ ] Spoken, each plays: "Play Come Together by the Beatles", "Play some
       Van Halen", and "Play Abbey Road" (ADR-0056's "What would settle it").
@@ -106,6 +106,7 @@ eds-inventory; `make -C deploy/relay push` from the relay's previous build.
 | 2026-12-13 14:14 | 1 | Again with `BUILD_DIR=/home/cdeever/eds-deploy-build`: nowplayd, voiced and the console sent (4 MB each); palette, lightd, scribe-base and scribe unchanged and not sent. `units` from `~/eds/deploy`; all seven units active. voiced and the console log `version=698edb7`, no warnings; the console serves "How to ask" with its 20 examples. |
 | 2026-12-13 14:15 | 2 | eds-inventory from a worktree of its main, `bccaa28` (#12 and its renumbered comments): 11 MB sent, active, `version=bccaa28`. On the workload, `/v1/albums/find?title=Abbey Road` answers The Beatles alone, and "The Wall" Pink Floyd alone. |
 | 2026-12-13 14:16 | 3 | Waits: the relay Pi answers neither SSH nor ping from builder, and the tenant's console hears no source. Until it is pushed, a song or an artist asked for by voice fails at the old iTunes driver; an album plays as before. |
+| 2026-12-13 14:17 | 3 | The owner plugged the relay Pi in. `make -C deploy/relay push`: "installed 698edb7; npagent is active". It booted on its last saved time, 2026-12-07 12:14 (no clock of its own), and NTP set it at 14:17:48, as the push landed; tar's "in the future" warnings are that. `eds-agent-status`: broker, Spotify and the second leg ok; iTunes paired, but `192.168.2.104:3689` not reachable, so its driver is offline; no `plughw:CODEC`, the turntable's card being on the backend Pi. |
 
 ### Departures from the plan
 
@@ -118,5 +119,4 @@ eds-inventory; `make -C deploy/relay push` from the relay's previous build.
       the owner.
 - [ ] builder's `/srv/eds-deploy-build`, made by its owner, or the
       Makefile's default moved under the login's home as eds-inventory's is.
-- [ ] Step 3 and the spoken checks, when the relay Pi is up with iTunes
-      reachable.
+- [ ] The spoken checks, with iTunes reachable from the relay Pi.
