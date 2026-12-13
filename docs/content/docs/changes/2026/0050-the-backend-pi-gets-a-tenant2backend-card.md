@@ -170,6 +170,13 @@ from the copies kept in step 6.
 |---|---|---|
 | 2026-12-08 14:25 | 1 | Image built on the Builder (`ok=64 failed=0`); the 7 unused services turned off, and the check that none is still on passed |
 | 2026-12-12 23:51 | 1 | Rebuilt from `main` at `61e11f8`, on the same take-home base (its sha256 checked first): `ok=64 failed=0`, sha256 `44697d58…`. No ping to the core router missed during the build |
+| 2026-12-13 14:30 | 1 | Fetched at 10 MB/s; `shasum -c` OK, `44697d58…63d8`. Not rebuilt from `698edb7` (#138): the build directory and the image are root's on the Builder, and nothing under `images/` or `deploy/backend` changed since `61e11f8`, so the services are pushed instead (below) |
+| 2026-12-13 ~14:40 | 2 | Flashed with Imager, no customization. `card` staged at `BOOT=~/eds-card` and copied onto `bootfs` by the Mac's shell this time; each file compared after. No pairing written: the kept one was filed as `itunes-eds-backend` |
+| 2026-12-13 14:51 | 3 | Booted at home. A new host key (ED25519 `SHA256:OVbrdCs…R8k`). `tenant2backend status`: vmstorage, vminsert, vmselect, Alertmanager, ntfy and the alerting `off (disabled)`; 10 broker accounts; only the console on `:443`. 510 MB used of 7.8 GB with the services up. The stage deleted after login |
+| 2026-12-13 14:51 | 5 | No new pairing: the kept "EdS home" renamed `secrets/itunes-dv01rpi001p01.sops.json` (iTunes keeps the GUID, not the card) and `make pairing`; the iTunes driver online at 14:51:13 |
+| 2026-12-13 14:52 | 4 | `tenant2backend cert request` (v0.32.0) asks for `mqtt`, `logs`, `grafana`, `metrics`, `ntfy` and `s3`; Terraform names `logs`, `grafana`, `console` itself. Committed as `backend-pi.csr`. `make plan apply` waits: `tfstate.mobile.deevnet.net` does not resolve from home |
+| 2026-12-13 14:55 | 5 | `turntable DEVICE=plughw:CODEC` (listening, online) and `drivers DRIVERS=itunes,spotify,turntable`. `make`'s default name was still `eds-backend`, so the first try hung on an unanswered name; now `dv01rpi001p01` |
+| 2026-12-13 14:58 | 5 | `make push` from main plus this branch: "installed a53109c", all five services active. The stand blinks, on the old card's CA and password, as Step 6 expects |
 
 ## Follow-ups
 
