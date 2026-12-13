@@ -9,7 +9,7 @@ weight: 50
 |---|---|
 | **Date** | 2026-12-08 |
 | **Change type** | Upgrade |
-| **Status** | {{< status-badge "planned" "Planned" >}} |
+| **Status** | {{< status-badge "in-progress" "In progress" >}} |
 | **Systems** | The home backend Pi, `dv01rpi001p01` (a Pi 4B, 8 GB, on its cable at `192.168.2.40`), with a new card under the same name; `turntable-power-01`, `cover-screen-01`, `lp-stand-01` (not `respeaker-01`, which stays on the tenant); the tenant's Terraform (one `deevnet_certificate`) |
 | **How** | `make -C deploy/backend fetch card pair spotify turntable drivers devices status`, Terraform, and each firmware's `provision_tenant.py` |
 | **Risk** | Medium. The devices move to the new card's broker accounts, one by one. Most likely to go wrong: a device left on the old card's accounts, dark until it is provisioned again |
