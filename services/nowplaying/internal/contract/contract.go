@@ -291,7 +291,7 @@ const (
 const PlayAlbum = "play_album"
 
 // PlayTrack and PlayArtist choose what plays as PlayAlbum does, and go where
-// it goes (ADR-0055): a song by its artist and title, or all of an artist's
+// it goes (ADR-0056): a song by its artist and title, or all of an artist's
 // songs, shuffled.
 const (
 	PlayTrack  = "play_track"
@@ -326,7 +326,7 @@ type Command struct {
 	// library names it. Nothing else carries them.
 	Artist string `json:"artist,omitempty"`
 	Album  string `json:"album,omitempty"`
-	// Title names the song play_track asks for (ADR-0055).
+	// Title names the song play_track asks for (ADR-0056).
 	Title string `json:"title,omitempty"`
 	// Songs is how many songs play_artist's artist has, as far as the owner's
 	// library knows: the player's own shuffle is the whole library's, so the

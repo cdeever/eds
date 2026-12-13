@@ -39,7 +39,7 @@ type Heard struct {
 	Understood bool   `json:"understood"`
 	Artist     string `json:"artist,omitempty"`
 	Album      string `json:"album,omitempty"`
-	Title      string `json:"title,omitempty"` // a song's (ADR-0055)
+	Title      string `json:"title,omitempty"` // a song's (ADR-0056)
 	Reason     string `json:"reason,omitempty"`
 }
 
@@ -178,7 +178,7 @@ func (l *Listener) hear(ctx context.Context, device string, wav []byte) Heard {
 	artist, album, instead, err := Choose(ctx, l.Albums, owner, r)
 	if errors.Is(err, ErrNotOwned) && owner != nil && r.Album != "" {
 		// "Play X by Y": not an album of Y's the owner has, so perhaps a
-		// song of theirs (ADR-0055). Only for an artist the owner has.
+		// song of theirs (ADR-0056). Only for an artist the owner has.
 		if a, _, aerr := ownedArtist(ctx, l.Albums, owner, r.Artist); aerr == nil && a != nil {
 			return l.playTrack(ctx, log, owner, heard, a.Name, r.Album, started)
 		}
@@ -238,7 +238,7 @@ func (l *Listener) artistFor(ctx context.Context, log *slog.Logger, owner Owner,
 	return a.Name, a, true
 }
 
-// playArtist asks for all of an artist's songs, shuffled (ADR-0055).
+// playArtist asks for all of an artist's songs, shuffled (ADR-0056).
 func (l *Listener) playArtist(ctx context.Context, log *slog.Logger, owner Owner, heard Heard, asked string, started time.Time) Heard {
 	artist, owned, ok := l.artistFor(ctx, log, owner, asked)
 	if !ok {
@@ -266,7 +266,7 @@ func (l *Listener) playArtist(ctx context.Context, log *slog.Logger, owner Owner
 	return heard
 }
 
-// playTrack asks for a song by its artist and title (ADR-0055). The title
+// playTrack asks for a song by its artist and title (ADR-0056). The title
 // is as said: the library knows no songs yet, and the player is the check.
 func (l *Listener) playTrack(ctx context.Context, log *slog.Logger, owner Owner, heard Heard, asked, title string, started time.Time) Heard {
 	artist, _, ok := l.artistFor(ctx, log, owner, asked)
@@ -286,7 +286,7 @@ func (l *Listener) playTrack(ctx context.Context, log *slog.Logger, owner Owner,
 }
 
 // playName asks for a name said alone: the artist, if the owner has one by
-// it, else the album, if one artist has an album by it (ADR-0055). Two or
+// it, else the album, if one artist has an album by it (ADR-0056). Two or
 // more are said back, so the request can be said again with one.
 func (l *Listener) playName(ctx context.Context, log *slog.Logger, owner Owner, heard Heard, name string, started time.Time) Heard {
 	a, _, err := owner.FindArtist(ctx, name)

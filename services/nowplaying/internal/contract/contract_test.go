@@ -426,7 +426,7 @@ func TestPlayAlbumMayNameAFewAlbumsInstead(t *testing.T) {
 	}
 }
 
-// --- play_track and play_artist (ADR-0055) ----------------------------------
+// --- play_track and play_artist (ADR-0056) ----------------------------------
 
 func TestPlayTrackAndPlayArtistWireForms(t *testing.T) {
 	for _, c := range []struct {

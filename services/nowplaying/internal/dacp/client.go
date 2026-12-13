@@ -316,7 +316,7 @@ func (c *Client) PlayAlbum(ctx context.Context, artist, start string) error {
 }
 
 // PlayTrack replaces what the player is playing with the artist's songs
-// whose title begins with start (ADR-0055), the way PlayAlbum asks for an
+// whose title begins with start (ADR-0056), the way PlayAlbum asks for an
 // album. Matched or not, the player answers alike; ask Now afterwards.
 func (c *Client) PlayTrack(ctx context.Context, artist, start string) error {
 	if strings.TrimSpace(artist) == "" || strings.TrimSpace(start) == "" {
@@ -332,7 +332,7 @@ func (c *Client) PlayTrack(ctx context.Context, artist, start string) error {
 }
 
 // PlayArtist replaces what the player is playing with all of the artist's
-// songs, by album, from the index'th (ADR-0055). The player's own shuffle
+// songs, by album, from the index'th (ADR-0056). The player's own shuffle
 // is not this queue's but the whole library's (2026-11-11): leave it off.
 func (c *Client) PlayArtist(ctx context.Context, artist string, index int) error {
 	if strings.TrimSpace(artist) == "" {
@@ -348,7 +348,7 @@ func (c *Client) PlayArtist(ctx context.Context, artist string, index int) error
 }
 
 // SetShuffle turns the player's shuffle on or off, as the remote's shuffle
-// button does (ADR-0055).
+// button does (ADR-0056).
 func (c *Client) SetShuffle(ctx context.Context, on bool) error {
 	state := 0
 	if on {

@@ -11,8 +11,8 @@
 //	play Abbey Road from the Beatles      the same
 //	play the Beatles album Abbey Road     the same, the artist first
 //	play the Beatles, Abbey Road          the same, with a comma or an 's
-//	play the song Come Together by the Beatles   a song (ADR-0055)
-//	play some Van Halen                   an artist, shuffled (ADR-0055)
+//	play the song Come Together by the Beatles   a song (ADR-0056)
+//	play some Van Halen                   an artist, shuffled (ADR-0056)
 //	shuffle Van Halen                     the same
 //
 // "Put on", "let's hear", "I want to hear" and a few more are "play".
@@ -28,7 +28,7 @@ import (
 
 // Request is an album asked for: by its name, or by its place among the
 // artist's albums (ADR-0041); or a song, an artist, or a name that is one
-// of the two (ADR-0055), as Kind says.
+// of the two (ADR-0056), as Kind says.
 type Request struct {
 	Kind   Kind
 	Artist string
@@ -187,7 +187,7 @@ func parseShuffle(text string) (Request, error) {
 }
 
 // ParseName reads "play X" said alone, which only the owner's library can
-// tell an artist from an album in (ADR-0055). The caller asks it only when
+// tell an artist from an album in (ADR-0056). The caller asks it only when
 // Parse has not read the words, and only with a library: without one,
 // nothing is guessed.
 func ParseName(words string) (Request, error) {

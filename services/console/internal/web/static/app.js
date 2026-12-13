@@ -569,7 +569,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 window.addEventListener("online", listen);
 requestAnimationFrame(paint);
 
-// How to ask (ADR-0055): the grammar, on the page, opened from the header.
+// How to ask (ADR-0056): the grammar, on the page, opened from the header.
 // The link's #talking is where it goes without a dialog to open.
 $("help-open").addEventListener("click", (e) => {
   e.preventDefault();

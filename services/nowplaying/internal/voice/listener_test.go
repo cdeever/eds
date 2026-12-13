@@ -300,7 +300,7 @@ func TestAnInventoryThatDoesNotAnswerIsGuessedAround(t *testing.T) {
 	}
 }
 
-// --- songs, artists and names alone (ADR-0055) -------------------------------
+// --- songs, artists and names alone (ADR-0056) -------------------------------
 
 // askedFor is what voiced asked to play, if anything, and what it said back.
 func askedFor(t *testing.T, said string, lib Library) (*contract.Command, Heard) {

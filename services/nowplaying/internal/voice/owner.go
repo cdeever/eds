@@ -24,10 +24,10 @@ type Owner interface {
 	// without compilations or what is named as one.
 	ByYear(ctx context.Context, a *OwnedArtist) ([]string, error)
 	// FindAlbums are the albums near enough a title, whoever they are by,
-	// nearest first: for an album asked for without its artist (ADR-0055).
+	// nearest first: for an album asked for without its artist (ADR-0056).
 	FindAlbums(ctx context.Context, title string) ([]OwnedAlbum, error)
 	// Songs is how many songs the owner has on the artist's albums: what
-	// play_artist shuffles among (ADR-0055).
+	// play_artist shuffles among (ADR-0056).
 	Songs(ctx context.Context, a *OwnedArtist) (int, error)
 }
 

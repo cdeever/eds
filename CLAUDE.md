@@ -425,7 +425,7 @@ For an album asked for by its place, voiced names up to three of the
 artist's next albums in `instead`, and the driver plays the first the
 library has (ADR-0045): "Genesis' first album" is the first of theirs the
 owner has. A miss empties iTunes' queue, so missing them all stops the music.
-**`play_track` and `play_artist` go where `play_album` goes** (ADR-0055,
+**`play_track` and `play_artist` go where `play_album` goes** (ADR-0056,
 `Proposed`): a song by its artist and title, checked by the title that
 plays, and an artist's songs **shuffled by the driver**, among the count
 voiced sends: iTunes' own shuffle is the whole library's, so it is always

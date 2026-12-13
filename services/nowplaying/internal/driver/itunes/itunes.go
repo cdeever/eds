@@ -40,7 +40,7 @@ type Player interface {
 	SetVolume(ctx context.Context, volume int) error
 
 	// What the remote sends to play an album (ADR-0040), a song or an
-	// artist (ADR-0055), and its shuffle button.
+	// artist (ADR-0056), and its shuffle button.
 	PlayAlbum(ctx context.Context, artist, album string) error
 	PlayTrack(ctx context.Context, artist, title string) error
 	PlayArtist(ctx context.Context, artist string, index int) error
@@ -85,7 +85,7 @@ type Driver struct {
 	ducked  int
 	undo    *time.Timer
 
-	// The artist the driver is shuffling (ADR-0055), or nil. The player's
+	// The artist the driver is shuffling (ADR-0056), or nil. The player's
 	// own shuffle is the whole library's, so the driver jumps to a random
 	// song of theirs each time one ends.
 	shuffling *artistShuffle
@@ -165,7 +165,7 @@ func (d *Driver) Command(ctx context.Context, c contract.Command) error {
 // beforeChoosing readies the player for what is chosen to play: at the
 // volume the room had, not the ducked one (ADR-0044); with the player's own
 // shuffle off, which shuffles the whole library and not what was chosen
-// (ADR-0055, 2026-11-11); and with any shuffle of the driver's ended.
+// (ADR-0056, 2026-11-11); and with any shuffle of the driver's ended.
 // Neither failing stops what was asked for.
 func (d *Driver) beforeChoosing(ctx context.Context) {
 	d.endShuffle(nil)
@@ -178,7 +178,7 @@ func (d *Driver) beforeChoosing(ctx context.Context) {
 }
 
 // ErrTrackNotFound and ErrArtistNotFound mean the player was asked for a
-// song or an artist and is not playing it (ADR-0055).
+// song or an artist and is not playing it (ADR-0056).
 var (
 	ErrTrackNotFound  = errors.New("itunes: the library played no song by that name")
 	ErrArtistNotFound = errors.New("itunes: the library played nothing by that artist")

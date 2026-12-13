@@ -579,7 +579,7 @@ func TestAPlayerIsAskedForThePlainBeginningOfATitle(t *testing.T) {
 	}
 }
 
-// A song, an artist and shuffle, as the remote would ask (ADR-0055).
+// A song, an artist and shuffle, as the remote would ask (ADR-0056).
 func TestPlayingASongAnArtistAndShuffle(t *testing.T) {
 	p := &player{guid: "00000000DEADBEEF", change: make(chan string, 1)}
 	c := against(t, p)

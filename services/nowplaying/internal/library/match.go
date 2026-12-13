@@ -65,7 +65,7 @@ type AlbumMatch struct {
 }
 
 // FindAlbums are the albums near enough the title, whoever they are by:
-// each artist's nearest, nearest first, then by artist (ADR-0055).
+// each artist's nearest, nearest first, then by artist (ADR-0056).
 func (ix *Index) FindAlbums(title string) []AlbumMatch {
 	var out []AlbumMatch
 	for i := range ix.Artists {

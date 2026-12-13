@@ -82,7 +82,7 @@ func (r *Router) Handle(msg bus.Message) {
 	}
 	if contract.ChoosesWhatPlays(c.Command) {
 		// Not a button on what plays: it chooses what plays, and only the
-		// source with a library can (ADR-0040, ADR-0055). Nothing need be
+		// source with a library can (ADR-0040, ADR-0056). Nothing need be
 		// current.
 		source = r.AlbumSource
 		if source == "" {

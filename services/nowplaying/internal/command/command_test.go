@@ -243,7 +243,7 @@ func TestAButtonStillGoesToWhatIsCurrent(t *testing.T) {
 	}
 }
 
-// A song and an artist go where an album goes (ADR-0055).
+// A song and an artist go where an album goes (ADR-0056).
 func TestASongAndAnArtistGoToTheSourceWithALibrary(t *testing.T) {
 	for _, payload := range []string{
 		`{"v":1,"command":"play_track","from":"voiced","artist":"The Beatles","title":"Come Together"}`,

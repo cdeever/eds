@@ -1,9 +1,9 @@
 ---
-title: "ADR-0055: A Request Can Name a Song, an Artist, or an Album Alone"
+title: "ADR-0056: A Request Can Name a Song, an Artist, or an Album Alone"
 weight: 55
 ---
 
-# ADR-0055: A Request Can Name a Song by Its Artist, an Artist to Shuffle, or an Album Without Its Artist
+# ADR-0056: A Request Can Name a Song by Its Artist, an Artist to Shuffle, or an Album Without Its Artist
 
 | | |
 |---|---|

@@ -811,7 +811,7 @@ func TestATitleIsTheOneAskedForOrItWithANote(t *testing.T) {
 	}
 }
 
-// --- play_track and play_artist (ADR-0055) -----------------------------------
+// --- play_track and play_artist (ADR-0056) -----------------------------------
 
 func (s *script) playsAfter(st dacp.Status) {
 	s.mu.Lock()

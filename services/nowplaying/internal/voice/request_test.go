@@ -194,7 +194,7 @@ func TestMoreWaysOfAskingGuessNothing(t *testing.T) {
 	}
 }
 
-// A song said as one, and an artist said as one (ADR-0055).
+// A song said as one, and an artist said as one (ADR-0056).
 func TestASongOrAnArtistSaidAsOne(t *testing.T) {
 	for words, want := range map[string]Request{
 		"Play the song Come Together by the Beatles.":   {Kind: ASong, Artist: "the Beatles", Title: "Come Together"},

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The console's "How to ask" lists what voiced understands (ADR-0055). Each
+// The console's "How to ask" lists what voiced understands (ADR-0056). Each
 // example on it is read here as voiced reads it, so that a change to the
 // grammar that leaves the page wrong fails, and the page cannot promise a
 // request voiced would not understand.
