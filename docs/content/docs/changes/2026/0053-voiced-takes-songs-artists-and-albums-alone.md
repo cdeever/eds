@@ -48,6 +48,7 @@ heard (ADR-0055, #133).
 - [ ] The console's "How to ask" opens from its header.
 - [ ] Spoken, each plays: "Play Come Together by the Beatles", "Play some
       Van Halen", and "Play Abbey Road" (ADR-0056's "What would settle it").
+      The artist and the album played on 2026-12-13; the song did not yet.
 
 ## Scope
 
@@ -107,6 +108,7 @@ eds-inventory; `make -C deploy/relay push` from the relay's previous build.
 | 2026-12-13 14:15 | 2 | eds-inventory from a worktree of its main, `bccaa28` (#12 and its renumbered comments): 11 MB sent, active, `version=bccaa28`. On the workload, `/v1/albums/find?title=Abbey Road` answers The Beatles alone, and "The Wall" Pink Floyd alone. |
 | 2026-12-13 14:16 | 3 | Waits: the relay Pi answers neither SSH nor ping from builder, and the tenant's console hears no source. Until it is pushed, a song or an artist asked for by voice fails at the old iTunes driver; an album plays as before. |
 | 2026-12-13 14:17 | 3 | The owner plugged the relay Pi in. `make -C deploy/relay push`: "installed 698edb7; npagent is active". It booted on its last saved time, 2026-12-07 12:14 (no clock of its own), and NTP set it at 14:17:48, as the push landed; tar's "in the future" warnings are that. `eds-agent-status`: broker, Spotify and the second leg ok; iTunes paired, but `192.168.2.104:3689` not reachable, so its driver is offline; no `plughw:CODEC`, the turntable's card being on the backend Pi. |
+| 2026-12-13 14:20–14:21 | Verification | iTunes up; the owner spoke four requests to `respeaker-01`, each written and read in under a second, with `duck` and `unduck` around each. **"Play some Van Halen"**: `play_artist`, 73 songs; "And the Cradle Will Rock..." at 14:20:29. **"Play Abbey Road"**: the inventory named The Beatles alone; `play_album`; "Come Together" [Abbey Road] at 14:20:42. **"Play Come Together by the Beatles"** at 14:20:12, with iTunes stopped since nowplayd's idle at 14:18:39: `play_track` failed, "playing "" by """ after the 1.5 s check. Said again at 14:21:08 during *Abbey Road*: succeeded on the first poll, which proves nothing, since "Come Together" was already playing; nothing stopped after it, as a missed query would have. Open: whether iTunes for Windows takes `daap.itemname`, or is slower than 1.5 s from stopped. |
 
 ### Departures from the plan
 
